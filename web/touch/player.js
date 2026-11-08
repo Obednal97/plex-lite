@@ -417,8 +417,9 @@
       this.paintText();
       this.paintBar();
       this.paintCta();
-      // a channel's "behind live" grows while paused, when the video sends no timeupdate
       if (this.live) {
+        this.liveOsd.freshen();
+        // a channel's "behind live" grows while paused, when the video sends no timeupdate
         clearInterval(t.liveTimer);
         t.liveTimer = setInterval(() => { if (t.up && this.state !== 'stopped') this.paintLive(); }, 1000);
       }
@@ -1320,7 +1321,7 @@
     }
     const ai = lo.airings();
     const a = ai.now;
-    this.setPainted('tplt', this.title, 'text', a ? a.title : this.programme || c.title || '');
+    this.setPainted('tplt', this.title, 'text', a ? a.title : c.title || '');
     // the programme's bar: aired (light), where we are (teal), the live edge (a tick)
     const hasTimes = !!(a && a.e > a.b);
     if (!t.liveBar) {

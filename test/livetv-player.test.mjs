@@ -171,3 +171,55 @@ test('live player: an error after a good tune releases the tuner and the banner 
   assert.deepEqual(tuner.overlaps, []);
   p.exit();
 });
+
+test('live player: the banner asks the guide again once its hours run out, never showing the tune-time title', async (t) => {
+  const E = stage(t);
+  const { PL } = E;
+  const G = PL.liveGuide;
+  const grids = [];
+  E.handler = (m, path, params) => {
+    if (/\/tune$/.test(path)) return Promise.resolve(tuneReply(path.split('/')[5]));
+    if (/decision/.test(path)) return Promise.resolve({ Metadata: [{ Media: [{ Part: [{ decision: 'transcode' }] }] }] });
+    if (/\/grid$/.test(path)) {
+      grids.push(params);
+      const b = T0S + 4 * 3600 - 600;
+      return new Promise((r) => setTimeout(() => r({
+        Metadata: [{ type: 'movie', title: 'Late film', Media: [{ channelIdentifier: 'c1', beginsAt: b, endsAt: b + 7200 }] }],
+      }), 1000));
+    }
+    return Promise.resolve({});
+  };
+  // the guide as the Live TV tab left it: hours from 18:00, c1 known, c2 without guide data
+  G.src = { dvrKey: 'd', provider: 'epg' };
+  G.base = T0S;
+  G.airings = { c1: [{ b: T0S - 600, e: T0S + 3600, title: 'Evening news' }] };
+  G.blocks = { 0: { at: T0 } };
+  const p = E.open(0);
+  await run(t, 200);
+  const title = () => p.liveOsd.title.textContent;
+  assert.equal(title(), 'Evening news');
+  assert.equal(grids.length, 0);
+  // four hours later: the loaded hours have run out
+  t.mock.timers.setTime(T0 + 4 * 3600 * 1000);
+  p.liveOsd.hide();
+  p.showOsd();
+  assert.equal(title(), 'Ch 1'); // not "Tuned on c1", which ended hours ago
+  await run(t, 1500);
+  assert.equal(grids.length, 1);
+  assert.equal(title(), 'Late film');
+  p.exit();
+});
+
+test('live player: a channel the guide knows nothing about keeps the title the tuner gave', async (t) => {
+  const E = stage(t);
+  const G = E.PL.liveGuide;
+  E.handler = (m, path) => (/\/tune$/.test(path) ? Promise.resolve(tuneReply(path.split('/')[5])) : Promise.resolve({}));
+  G.src = { dvrKey: 'd', provider: 'epg' };
+  G.base = T0S;
+  G.airings = { c1: [{ b: T0S - 600, e: T0S + 3600, title: 'Evening news' }] };
+  G.blocks = { 0: { at: T0 } };
+  const p = E.open(1);
+  await run(t, 200);
+  assert.equal(p.liveOsd.title.textContent, 'Tuned on c2');
+  p.exit();
+});

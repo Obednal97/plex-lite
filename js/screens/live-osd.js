@@ -209,14 +209,19 @@
     var c = this.channel();
     var at = now() - Math.round(this.behindLive());
     var nn = G.nowNext(c.identifier, at);
-    // no guide data here, but the tuner said what is on: a title without times
-    if (!nn.now && this.p.programme) nn = { now: { b: 0, e: 0, title: this.p.programme }, next: nn.next };
+    // no guide data for this channel, but the tuner said what is on: a title without times (not once
+    // the guide knows the channel: by then the tune-time title may long have ended)
+    if (!nn.now && this.p.programme && !G.list(c.identifier).length) nn = { now: { b: 0, e: 0, title: this.p.programme }, next: nn.next };
     return { at: at, now: nn.now, next: nn.next };
   };
+
+  // The guide stops loading hours while the player covers it: asked again whenever the controls open.
+  LiveOsd.prototype.freshen = function () { G.ensure(now(), now() + 3600).catch(function () {}); };
 
   // ---- The banner ---------------------------------------------------------------------------------
 
   LiveOsd.prototype.showBanner = function () {
+    this.freshen();
     if (this.view === 'guide') {
       this.armGuideIdle();
       return;
@@ -341,7 +346,7 @@
     }
     var ai = this.airings();
     var a = ai.now;
-    this.set('title', this.title, 'text', a ? a.title : (this.p.programme || c.title || ''));
+    this.set('title', this.title, 'text', a ? a.title : c.title || '');
     // the programme's bar: what has aired (light), where we are (teal), the live edge (a tick)
     var hasTimes = a && a.e > a.b;
     this.el.classList.toggle('no-times', !hasTimes);
@@ -586,6 +591,7 @@
   LiveOsd.prototype.openGuide = function () {
     var list = this.live().channels || [];
     if (!list.length) return;
+    this.freshen();
     clearTimeout(this.hideTimer);
     var idx = this.indexOf(this.channel().identifier);
     this.gIndex = idx >= 0 ? idx : 0;
