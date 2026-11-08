@@ -810,6 +810,20 @@ test('storage: a plugin with no permissions and the id "overseerr.config" can\'t
   assert.equal(env.store['pluginHost.data.overseerr.config'], undefined, 'and drops its own data');
 });
 
+test('storage: keys named constructor or __proto__ are the plugin\'s own, not inherited, and are kept', () => {
+  const env = makeStoreEnv();
+  const manifest = { id: 'com.example.plexlite.keys', title: 'Keys', version: '1.0.0', apiVersion: 1, permissions: [] };
+  env.host.addRuntime({ manifest, source: PROBE, hash: 'x' });
+  const rt = env.host.runtimes[manifest.id];
+  assert.equal(rt.capability('storage.get', ['constructor']), undefined);
+  assert.equal(rt.capability('storage.get', ['toString']), undefined);
+  rt.capability('storage.set', ['__proto__', { a: 1 }]);
+  rt.capability('storage.set', ['constructor', 5]);
+  eq(rt.capability('storage.get', ['__proto__']), { a: 1 });
+  assert.equal(rt.capability('storage.get', ['constructor']), 5);
+  eq(env.store['pluginHost.data.' + manifest.id], JSON.parse('{"__proto__":{"a":1},"constructor":5}'));
+});
+
 test('ids: a plugin can\'t take a bundled plugin\'s id; Overseerr stays registered', async () => {
   const env = makeStoreEnv();
   withBundledOverseerr(env);

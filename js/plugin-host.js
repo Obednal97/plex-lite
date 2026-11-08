@@ -477,13 +477,15 @@
       case 'plex.token':
         if (!hasGrant(rec, 'plex:token')) throw new Error('permission_denied: plex:token');
         return d.plex.token();
+      // own keys only, so "constructor" isn't Object's and "__proto__" is stored as data
       case 'storage.get': {
         var all = d.storage.get(dataKey(this.id), {}) || {};
-        return all[str(args[0], 64)];
+        var name = str(args[0], 64);
+        return Object.prototype.hasOwnProperty.call(all, name) ? all[name] : undefined;
       }
       case 'storage.set': {
         var store = d.storage.get(dataKey(this.id), {}) || {};
-        store[str(args[0], 64)] = args[1];
+        Object.defineProperty(store, str(args[0], 64), { value: args[1], enumerable: true, writable: true, configurable: true });
         if (JSON.stringify(store).length > LIMITS.storageBytes) throw new Error('Plugin storage is full');
         d.storage.set(dataKey(this.id), store);
         return true;
