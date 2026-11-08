@@ -287,6 +287,24 @@ releases are fixes only.
   once the player covered it, so after a long evening on one channel the banner showed the title the
   tuner gave hours earlier as if it were on now. Opening the banner or the mini guide now loads the
   hours on now, and a channel the guide knows never falls back to the tune-time title.
+- **Play on a finished show starts at the first regular season, not Specials**, on the TV and phone
+  details pages, Surprise Me, the laptop card's play button and the phone hero (which now plays a
+  finished show instead of opening its page). The TV details page keeps its Play button when opened
+  from a later season or reloaded there.
+- **Returning to Recommended adds new rows and drops emptied ones**: Continue Watching appears after
+  a first watch without changing tab. Unchanged cards are kept, and the focus stays on its row (the
+  top only when that row went).
+- **The tabs show without waiting for the DVR check** (up to 6 s); Live TV joins when it answers,
+  keeping the selected and focused tab, on the TV and on phones.
+- **Load errors offer Try again** on Recommended, the library grid, Collections, a collection's
+  titles, a title's page and a person's page, instead of a message with nothing to focus. A person's
+  page whose library didn't answer says so rather than "Nothing with …". A later grid page that fails
+  shows a toast instead of writing over the grid.
+- **Plugin storage and ids are kept apart from bundled plugins.** An external plugin's data lives
+  under its own host key (so an id like `overseerr.config` can't read or rewrite Overseerr's
+  settings), a bundled plugin's id or the TV's own Luna services can't be claimed, Plex reads through
+  the host scrub the server token too, and storage keys such as `constructor` or `__proto__` are the
+  plugin's own.
 - **Mouse and Magic Remote: dim text on a focused row stays readable.** In pointer mode the keyboard
   focus doesn't show, but a focused Settings row's value (and a sheet row's or chip's dimmer text)
   kept the white plate's dark ink on the dark ground; under the pointer a focused row now gets the
