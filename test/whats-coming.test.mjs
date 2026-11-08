@@ -249,7 +249,7 @@ test('what\'s coming: Films arriving soon is for the account owner only', async 
   assert.equal(await def.shelfRows(MOVIES, def.ctx), null, 'a Home profile: no films (Plex can\'t say what it may see)');
   env.PL.storage.set('profile', { uuid: 'kid', title: 'Kid' });
   assert.equal(await def.shelfRows(MOVIES, def.ctx), null, 'a profile kept before admin was recorded: no films');
-  env.PL.storage.set('profile', { uuid: 'own', title: 'Ollie', admin: true });
+  env.PL.storage.set('profile', { uuid: 'own', title: 'Owner', admin: true });
   assert.ok(await def.shelfRows(MOVIES, def.ctx), 'the Home\'s admin profile: films');
   await env.close();
 });
@@ -306,8 +306,8 @@ test('the profile kept on this device says whether it is the Home\'s admin (for 
   const PL = ctx.window.PL;
   const store = {};
   PL.storage = { get: (k, d) => (k in store ? store[k] : d), set: (k, v) => { store[k] = JSON.parse(JSON.stringify(v)); }, del: (k) => { delete store[k]; } };
-  PL.plex.keepProfile({ uuid: 'u1', title: 'Ollie', admin: true, restricted: false });
-  same(store.profile, { uuid: 'u1', title: 'Ollie', thumb: '', admin: true });
+  PL.plex.keepProfile({ uuid: 'u1', title: 'Owner', admin: true, restricted: false });
+  same(store.profile, { uuid: 'u1', title: 'Owner', thumb: '', admin: true });
   PL.plex.keepProfile({ uuid: 'u2', title: 'Kid', restricted: true });
   assert.equal(store.profile.admin, false);
 });
@@ -319,12 +319,12 @@ test('a profile kept by an older build gets its admin flag from plex.tv once', a
   vm.runInContext('var window = this.window;', ctx);
   for (const f of ['js/core.js', 'js/plex.js']) vm.runInContext(readFileSync(root + f, 'utf8'), ctx, { filename: f });
   const PL = ctx.window.PL;
-  const store = { profile: { uuid: 'u1', title: 'Ollie' } };
+  const store = { profile: { uuid: 'u1', title: 'Owner' } };
   PL.storage = { get: (k, d) => (k in store ? store[k] : d), set: (k, v) => { store[k] = JSON.parse(JSON.stringify(v)); }, del: (k) => { delete store[k]; } };
   let asked = 0;
   PL.plex.homeUsers = () => { asked++; return Promise.resolve([{ uuid: 'u2', admin: false }, { uuid: 'u1', admin: true }]); };
   await PL.plex.checkProfileAdmin();
-  same(store.profile, { uuid: 'u1', title: 'Ollie', admin: true });
+  same(store.profile, { uuid: 'u1', title: 'Owner', admin: true });
   await PL.plex.checkProfileAdmin();
   assert.equal(asked, 1, 'asked only while the flag was missing');
   store.profile = { uuid: 'u3', title: 'Gone' };

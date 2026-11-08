@@ -138,9 +138,9 @@
     this.el = PL.el('div', 'mode-rec');
     this.hero = new Hero(this.el);
     this.hero.isVisible = function () { return screen.visible; };
-    this.status = PL.el('div', 'loading');
-    this.status.appendChild(ui.spinner());
-    this.el.appendChild(this.status);
+    this.status = new ui.Status();
+    this.status.set('', true);
+    this.el.appendChild(this.status.el);
     this.stackHost = PL.el('div', 'rec-stack');
     this.el.appendChild(this.stackHost);
     var self = this;
@@ -162,53 +162,52 @@
     PL.plex.get('/hubs/sections/' + section.key, { count: 20, excludeFields: 'file' }).then(function (mc) {
       if (!self.alive) return;
       var hubs = (mc.Hub || []).filter(PL.plex.isVideoHub);
-      self.status.style.display = 'none';
       if (!hubs.length) {
-        self.status.style.display = '';
-        PL.clear(self.status);
-        self.status.appendChild(PL.el('div', '', 'Nothing to recommend yet'));
+        self.status.set('Nothing to recommend yet');
         return;
       }
+      self.status.hide();
       self.build(hubs);
     }, function (err) {
-      if (!self.alive) return;
-      PL.clear(self.status);
-      self.status.appendChild(PL.el('div', '', PL.errorMessage(err)));
+      if (self.alive) self.status.error(err, function () { self.load(); });
+    });
+  };
+
+  function hubTotal(hub) { return hub.more ? hub.size + 100 : hub.size; }
+
+  RecommendedMode.prototype.shelf = function (hub) {
+    var self = this;
+    return new ui.Shelf({
+      title: hub.title,
+      items: hub.Metadata,
+      kind: shelfKind(hub),
+      total: hubTotal(hub),
+      shadow: this.screen.shadow,
+      loadMore: hub.more ? function (start) { return PL.plex.hubPage(hub, start, 20); } : null,
+      onFocusItem: function (item) { self.hero.update(item); },
+      // Continue Watching and Recently Released Episodes play at once (ui.playsOnSelect)
+      onSelect: function (item) {
+        if (ui.playsOnSelect(hub, item)) PL.app.push(screens.player(item, { offset: item.viewOffset || 0 }));
+        else PL.app.push(screens.details(item));
+      },
     });
   };
 
   RecommendedMode.prototype.build = function (hubs) {
-    var self = this;
-    var shadow = this.screen.shadow;
     this.hubs = hubs;
-    var zones = hubs.map(function (hub) {
-      return new ui.Shelf({
-        title: hub.title,
-        items: hub.Metadata,
-        kind: shelfKind(hub),
-        total: hub.more ? hub.size + 100 : hub.size,
-        shadow: shadow,
-        loadMore: hub.more ? function (start) { return PL.plex.hubPage(hub, start, 20); } : null,
-        onFocusItem: function (item) { self.hero.update(item); },
-        // Continue Watching and Recently Released Episodes play at once (ui.playsOnSelect)
-        onSelect: function (item) {
-          if (ui.playsOnSelect(hub, item)) PL.app.push(screens.player(item, { offset: item.viewOffset || 0 }));
-          else PL.app.push(screens.details(item));
-        },
-      });
-    });
+    var zones = hubs.map(this.shelf, this);
     this.baseZones = zones; // the Plex rows, one per hub (plugin rows may sit between them)
     this.stack.setZones(zones, 0);
     this.stack.enter();
     if (hubs[0] && hubs[0].Metadata[0] && this.screen.visible) this.hero.apply(hubs[0].Metadata[0]);
     if (this.focused) this.stack.focus(true);
-    this.addPluginShelves(zones);
+    this.addPluginShelves();
   };
 
   // Plugins may add shelves among the Plex rows (shelf.at: after that many of them; at the end
   // without it). Each plugin's arrive when it answers (a slow one doesn't hold back the others) and
   // are put in without moving the focus off its row.
-  RecommendedMode.prototype.addPluginShelves = function (base) {
+  RecommendedMode.prototype.addPluginShelves = function () {
     if (!PL.plugins || !PL.plugins.shelfRows) return;
     var self = this;
     var shadow = this.screen.shadow;
@@ -228,39 +227,62 @@
       return row;
     };
     var place = function (shelves) {
-      if (!self.alive || self.baseZones !== base || !shelves || !shelves.length) return;
+      if (!self.alive || !shelves || !shelves.length) return;
       var extra = shelves.filter(function (sh) { return sh && sh.items && sh.items.length; }).map(function (sh) {
         return { at: sh.at, row: zoneFor(sh) };
       });
       if (!extra.length) return;
-      var focused = self.focused;
-      var current = self.stack.zones[self.stack.index];
-      if (focused) self.stack.focus(false);
-      var zones = PL.plugins.placeRows(base, extra);
-      self.stack.setZones(zones, Math.max(0, zones.indexOf(current)));
-      if (focused) self.stack.focus(true);
+      self.pluginRows = extra;
+      self.setRows();
     };
     PL.plugins.shelfRows(this.screen.section, place).then(null, function () { /* plugin failures never affect the screen */ });
   };
 
-  // Called when coming back from details or the player: progress may have changed.
+  // Puts the Plex rows and the plugin rows on screen. The focus stays on its row (or its place, if
+  // the row went), or on `index`.
+  RecommendedMode.prototype.setRows = function (index) {
+    var focused = this.focused;
+    var current = this.stack.zones[this.stack.index];
+    if (focused) this.stack.focus(false);
+    var zones = this.pluginRows ? PL.plugins.placeRows(this.baseZones, this.pluginRows) : this.baseZones;
+    var at = zones.indexOf(current);
+    this.stack.setZones(zones, index != null ? index : at >= 0 ? at : this.stack.index);
+    if (focused) this.stack.focus(true);
+  };
+
+  // Called when coming back from details or the player: progress may have changed, and rows may
+  // have come or gone (Continue Watching after a first watch). Rows that stay keep their cards.
   RecommendedMode.prototype.refresh = function () {
     if (!this.hubs || Date.now() - this.loadedAt < 15000) return;
     var self = this;
     this.loadedAt = Date.now();
     PL.plex.get('/hubs/sections/' + this.screen.section.key, { count: 20, excludeFields: 'file' }).then(function (mc) {
       if (!self.alive) return;
-      var fresh = {};
-      (mc.Hub || []).forEach(function (h) { fresh[h.hubIdentifier] = h; });
-      self.hubs.forEach(function (hub, i) {
-        var h = fresh[hub.hubIdentifier];
-        if (h && h.Metadata) self.baseZones[i].replaceItems(h.Metadata, h.more ? h.size + 100 : h.size);
+      var hubs = (mc.Hub || []).filter(PL.plex.isVideoHub);
+      if (!hubs.length) return;
+      var old = {};
+      self.hubs.forEach(function (hub, i) { old[hub.hubIdentifier] = self.baseZones[i]; });
+      var same = hubs.length === self.hubs.length;
+      var base = hubs.map(function (h, i) {
+        var shelf = old[h.hubIdentifier];
+        if (self.hubs[i] && self.hubs[i].hubIdentifier !== h.hubIdentifier) same = false;
+        if (!shelf) return self.shelf(h);
+        shelf.replaceItems(h.Metadata, hubTotal(h));
+        return shelf;
       });
+      self.hubs = hubs;
+      if (same) return;
+      self.baseZones = base;
+      var top = self.stack.index === 0;
+      self.setRows(top ? 0 : null);
+      var z = top && self.stack.current();
+      if (z && z.current() && self.screen.visible) self.hero.update(z.current());
     }, function () { /* keep what is on screen */ });
   };
 
   RecommendedMode.prototype.setFocused = function (on) {
     this.focused = on;
+    this.status.setFocused(on);
     if (this.stack.zones.length) this.stack.focus(on);
     if (!on) this.screen.shadow.hide();
   };
@@ -280,7 +302,7 @@
   };
 
   RecommendedMode.prototype.key = function (code) {
-    if (!this.stack.zones.length) return false;
+    if (!this.stack.zones.length) return this.status.key(code);
     var handled = this.stack.key(code);
     return handled;
   };
@@ -305,9 +327,9 @@
     this.count = PL.el('div', 'page-count fade');
     this.count.style.top = '228px';
     this.el.appendChild(this.count);
-    this.empty = PL.el('div', 'grid-empty');
-    this.empty.style.top = '320px';
-    this.el.appendChild(this.empty);
+    this.empty = new ui.Status('grid-empty');
+    this.empty.el.style.top = '320px';
+    this.el.appendChild(this.empty.el);
     var self = this;
     this.grid = new ui.Grid({
       columns: 6,
@@ -315,7 +337,11 @@
       anchor: 90,
       fetchPage: function (start, size) { return self.fetch(start, size); },
       onLoaded: function (total) { self.onLoaded(total); },
-      onError: function (err) { self.empty.textContent = PL.errorMessage(err); },
+      // the first page failed: nothing to show, so Try again (later pages are asked for again)
+      onError: function (err) {
+        if (self.grid.loaded) self.empty.set(PL.errorMessage(err));
+        else self.empty.error(err, function () { self.apply(); });
+      },
       onFocusItem: function (item, index) {
         if (self.screen.visible) self.ambient(item);
         self.rail.setCurrent(PL.az.slotAt(self.letters, index));
@@ -370,7 +396,7 @@
 
   AllMode.prototype.onLoaded = function (total) {
     this.count.textContent = total ? total.toLocaleString() + (total === 1 ? ' title' : ' titles') : '';
-    this.empty.textContent = total ? '' : 'Nothing matches these filters';
+    this.empty.set(total ? '' : 'Nothing matches these filters');
     if (!total && (this.area === 'grid' || this.area === 'rail')) this.focusArea('bar');
     this.paintRail();
   };
@@ -433,6 +459,7 @@
     if (area === 'rail' && !this.rail.shown) area = 'grid';
     this.area = area;
     this.bar.setFocused(this.focused && area === 'bar');
+    this.empty.setFocused(this.focused && area === 'retry');
     this.grid.setFocused(this.focused && area === 'grid');
     this.rail.setFocused(this.focused && area === 'rail');
   };
@@ -454,7 +481,8 @@
     this.paintBar();
     this.screen.paintSurprise();
     this.count.textContent = '';
-    this.empty.textContent = '';
+    this.empty.set();
+    if (this.area === 'retry') this.focusArea('bar');
     this.flash.hide();
     this.grid.reset(0);
     this.loadLetters();
@@ -534,11 +562,16 @@
     }
     if (this.area === 'bar') {
       if (this.bar.key(code)) return true;
-      if (code === K.DOWN && this.grid.total > 0) {
-        this.focusArea('grid');
+      if (code === K.DOWN && (this.grid.total > 0 || this.empty.row)) {
+        this.focusArea(this.grid.total > 0 ? 'grid' : 'retry');
         return true;
       }
       return false;
+    }
+    if (this.area === 'retry') {
+      if (code !== K.UP) return this.empty.key(code);
+      this.focusArea('bar');
+      return true;
     }
     if (this.area === 'rail') {
       if (this.rail.key(code)) return true;

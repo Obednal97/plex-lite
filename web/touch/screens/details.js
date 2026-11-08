@@ -54,10 +54,12 @@
     return list.filter((e) => e.viewOffset > 0)[0] || list.filter((e) => !watched(e))[0] || list[0] || null;
   }
 
-  // The season to open on: the one asked for (a season page), else the On Deck episode's, else the first.
+  // The season to open on: the one asked for (a season page), else the On Deck episode's, else the
+  // first regular one (PL.plex.firstSeason).
   function seasonIndex(seasons, wantKey, deck) {
-    let idx = 0;
-    (seasons || []).forEach((s, i) => {
+    seasons = seasons || [];
+    let idx = Math.max(0, seasons.indexOf(PL.plex.firstSeason(seasons)));
+    seasons.forEach((s, i) => {
       if (wantKey ? String(s.ratingKey) === String(wantKey) : deck && String(s.ratingKey) === String(deck.parentRatingKey)) idx = i;
     });
     return idx;
@@ -300,7 +302,8 @@
       if (f.type === 'movie' || f.type === 'episode') return f;
       if (st.type === 'season') return D.nextInSeason(currentEps());
       if (st.onDeck) return st.onDeck;
-      const first = st.seasons && st.seasons[0] && st.eps[st.seasons[0].ratingKey];
+      const season = st.seasons && PL.plex.firstSeason(st.seasons);
+      const first = season && st.eps[season.ratingKey];
       return (first && first[0]) || D.nextInSeason(currentEps());
     }
 
@@ -701,8 +704,9 @@
             const loads = [];
             const add = (s) => { if (s) loads.push(PL.plex.children(s.ratingKey).then((eps) => { next.eps[s.ratingKey] = eps; })); };
             add(seasons[next.seasonIdx]);
-            // Play with nothing On Deck starts the show's first episode
-            if (!next.onDeck && next.seasonIdx !== 0 && st.type === 'show') add(seasons[0]);
+            // Play with nothing On Deck starts the first regular season's first episode
+            const first = PL.plex.firstSeason(seasons);
+            if (!next.onDeck && first !== seasons[next.seasonIdx] && st.type === 'show') add(first);
             return Promise.all(loads);
           }));
           jobs.push(related(full.ratingKey).then((r) => { next.related = r; }));

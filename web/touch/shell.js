@@ -170,7 +170,7 @@
 
   function engage(stageId) {
     mount();
-    const sig = [PL.plex.token, PL.plex.server && PL.plex.server.machineId, app.hasLiveTv]
+    const sig = [PL.plex.token, PL.plex.server && PL.plex.server.machineId]
       .concat(app.sections.map((s) => s.key + s.type)).join('|');
     if (sig !== builtFor) {
       builtFor = sig;
@@ -218,21 +218,40 @@
 
   // ---- Tabs ------------------------------------------------------------------------------------------
 
-  function buildTabs() {
-    T.tabs.forEach((t) => t.stack.forEach(destroyPage));
-    pagesEl.replaceChildren();
+  // keep: the same sign-in and libraries (Live TV joined late): tabs that stay keep their pages.
+  function buildTabs(keep) {
     const { tabs, more } = L.tabs(app.sections, app.hasLiveTv);
+    const ids = tabs.map((t) => t.id);
+    const kept = {};
+    T.tabs.forEach((t) => {
+      if (keep && ids.indexOf(t.id) >= 0) kept[t.id] = t.stack;
+      else t.stack.forEach(destroyPage);
+    });
+    if (!keep) pagesEl.replaceChildren();
+    const was = keep && T.tab ? T.tab.id : null;
     T.more = more;
     T.tab = null;
-    T.tabs = tabs.map((t) => Object.assign({}, t, { stack: [] }));
+    T.tabs = tabs.map((t) => Object.assign({}, t, { stack: kept[t.id] || [] }));
     tabbarEl.replaceChildren();
     tabbarEl.classList.toggle('t-tabbar-many', T.tabs.length > 4);
     T.tabs.forEach((t, i) => {
       const b = h('button.t-tab', { type: 'button', on: { click: () => selectTab(i) } }, [ui.icon(t.icon), h('span.t-tab-label', { text: t.label })]);
       t.button = b;
+      if (t.id === was) {
+        T.tab = t;
+        b.classList.add('on');
+        b.setAttribute('aria-current', 'page');
+      }
       tabbarEl.appendChild(b);
     });
   }
+
+  // The stage rebuilt its tabs: Live TV's joins here too when its DVR check answered after launch.
+  const stageBuildTabs = app.buildTabs;
+  app.buildTabs = function () {
+    stageBuildTabs.apply(this, arguments);
+    if (builtFor && L.tabs(app.sections, app.hasLiveTv).tabs.length !== T.tabs.length) buildTabs(true);
+  };
 
   function makeRoot(tab) {
     if (tab.section) return T.screens.library ? T.screens.library(tab.section) : stagePage(() => PL.screens.library(tab.section));
