@@ -276,6 +276,17 @@ releases are fixes only.
 
 ### Fixed
 
+- **Live TV: a new tune waits for the one before it.** Changing channel during "Tuning…", or
+  leaving and picking another channel, sent the new tune after at most 2.5 s (at once from a new
+  player) while the old one, which takes 9 to 14 s on the server, still held the one tuner. Every
+  tune now waits for the last tune and release to answer (at most 20 s), from any player, and quick
+  changes tune only the last channel picked.
+- **Live TV: an error lets go of the tuner and the banner says NO SIGNAL**, instead of keeping the
+  tuner and reading TUNING after a stream that failed to start or stopped.
+- **Live TV: the banner keeps up with the guide while you watch.** The guide stopped loading hours
+  once the player covered it, so after a long evening on one channel the banner showed the title the
+  tuner gave hours earlier as if it were on now. Opening the banner or the mini guide now loads the
+  hours on now, and a channel the guide knows never falls back to the tune-time title.
 - **Mouse and Magic Remote: dim text on a focused row stays readable.** In pointer mode the keyboard
   focus doesn't show, but a focused Settings row's value (and a sheet row's or chip's dimmer text)
   kept the white plate's dark ink on the dark ground; under the pointer a focused row now gets the
