@@ -41,9 +41,9 @@ Assume a plugin may be malicious or compromised (its update could be). It must n
 
 | Threat | Mitigation |
 |---|---|
-| Steal the Plex token (full account access) | Plugin runs in a sandboxed iframe with an opaque origin: no access to the app's `localStorage`, DOM or JS. The token is only handed over with the explicit, high-risk `plex:token` grant. Plex reads otherwise go through the host (`plex:read`), which adds the token itself, allows GET on a fixed path list only, strips `X-Plex-Token` params and scrubs the token from responses. |
+| Steal the Plex token (full account access) | Plugin runs in a sandboxed iframe with an opaque origin: no access to the app's `localStorage`, DOM or JS. The token is only handed over with the explicit, high-risk `plex:token` grant. Plex reads otherwise go through the host (`plex:read`), which adds the token itself, allows GET on a fixed path list only, strips `X-Plex-Token` params and scrubs the account and server tokens from responses. |
 | Exfiltrate data to its own server | Frame CSP `connect-src 'none'`: no direct XHR/fetch/WebSocket. Network goes through `ctx.fetch`, allowed only to origins the user granted (`network:<origin>` or `network:user` + an address the user typed). |
-| Read other plugins' data | Storage is namespaced per plugin id on the host side (`plugin.<id>`), size-capped (64 KB). Each plugin gets its own frame. |
+| Read other plugins' data | Storage is namespaced per plugin id on the host side (`pluginHost.data.<id>`, one key per plugin, apart from bundled plugins' `plugin.<id>.<key>`, so no id reaches them), size-capped (64 KB). A bundled plugin's id is refused. Each plugin gets its own frame. |
 | Phish the user (fake sign-in screen) | Plugins can't draw UI. Labels are length-capped plain text, rendered by the host. |
 | Navigate/replace the app, open popups, submit forms | iframe `sandbox="allow-scripts"` only (no `allow-top-navigation`, `allow-popups`, `allow-forms`, `allow-same-origin`); CSP `form-action 'none'; base-uri 'none'; frame-src 'none'`. |
 | Track via images | Shelf images must be Plex paths (resized by the user's own Plex server) or http(s) URLs on an origin the plugin is allowed to contact. |
@@ -51,7 +51,7 @@ Assume a plugin may be malicious or compromised (its update could be). It must n
 | Script injection via the inlined source | Plugin source is inlined into `srcdoc`; `</script` and `<!--` are escaped. |
 | Swap code after the user approved it | Code is only installed if its SHA-256 matches the catalogue (checked in Plex Lite with a pure-JS SHA-256; WebCrypto isn't available to `file://` pages on Chrome 53). The installed copy lives in Plex Lite's own storage, and the hash is recorded with the grant. A changed hash keeps grants only if permissions are unchanged and the plugin doesn't hold the Plex sign-in (see Updates). |
 | Compromised catalogue host | The catalogue URL is fixed by default (this repo) and only changeable in Settings. A changed catalogue can only offer code; every install still shows the consent sheet. Signing is the next step (see Distribution). |
-| Escalate via its own background service | `service` permission (medium risk); the service id must start with the plugin id, and the host only calls that one. Plex Lite has no root path of its own any more. |
+| Escalate via its own background service | `service` permission (medium risk); the service id must start with the plugin id and may not be a bundled plugin's or the TV's own (`com.webos.*`, `com.palm.*`, `com.lge.*`, `com.lg.*`, `org.webosbrew.*`), and the host only calls that one. Plex Lite has no root path of its own any more. |
 
 Residual risks: a plugin granted `plex:token` can do anything the account can, so the consent text
 says so and it is marked "Sensitive". A plugin granted network access to its own origin can send
@@ -78,7 +78,8 @@ the consent sheet.
 - `kind: "web"`: `bundleUrl` + `sha256` of that one JS file (the plugin's `register()` code).
 - `kind: "service"`: `ipkUrl` + `sha256` of the `.ipk` (an app package carrying the background service),
   plus `bundleUrl` + `bundleSha256` for the plugin code Plex Lite runs, and an optional `serviceId`
-  (default `<id>.service`; must start with the id). Needs the `service` permission.
+  (default `<id>.service`; must start with the id, and not be a reserved one: see Threat model). Needs
+  the `service` permission. An id that a bundled plugin uses is refused.
 - Relative URLs resolve against the catalogue's own URL; only http(s) and plain relative paths (no
   `..`) are accepted. `tabs` is optional (max 2). Entries with a newer `apiVersion` or
   `minAppVersion` are listed but can't be installed. Bad entries are skipped, not fatal.
