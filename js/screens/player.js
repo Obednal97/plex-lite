@@ -1957,6 +1957,15 @@
 
   // ---- Live TV -------------------------------------------------------------------------------
 
+  // Every player shares the one tuner: this settles once each tune and release sent so far has
+  // answered, so a new tune never races an older one for it.
+  var tuner = Promise.resolve();
+  function holdTuner(p) {
+    var before = tuner;
+    tuner = p.then(function () {}, function () {}).then(function () { return before; });
+  }
+  var TUNE_WAIT_MS = 20000; // a tune takes 9-14 s on the server: past this, tune anyway
+
   // Releases the old channel's tuner session first (the owner's tuner has one stream), then tunes.
   // Plex binds the stream to the X-Plex-Session-Identifier sent here: playback must reuse the id the
   // tuner answers with (see start()).
@@ -1973,9 +1982,10 @@
     if (this.liveMeta && this.lastReported && this.lastReported !== 'stopped') this.report(true, 'stopped');
     this.teardownVideo();
     this.stopTranscode();
-    // one tuner: the old session goes first, and a tune still in flight must have answered
-    var released = Promise.all([this.releaseLive(), this.tunePending || null]).then(function () {}, function () {});
-    released = Promise.race([released, new Promise(function (resolve) { setTimeout(resolve, 2500); })]);
+    // one tuner: the old session goes first, and a tune still in flight (here, or in a player closed
+    // during "Tuning…") must have answered
+    this.releaseLive();
+    var released = Promise.race([tuner, new Promise(function (resolve) { setTimeout(resolve, TUNE_WAIT_MS); })]);
     var gen = ++this.gen;
     this.live.channel = channel;
     this.programme = '';
@@ -2001,21 +2011,21 @@
       });
     };
     var tuned = released.then(function () { return attempt(0); });
-    // settles once this tune has answered (and, if superseded, been released)
-    var pending = this.tunePending = tuned.then(function (mc) {
+    // the tuner is ours until this tune has answered (and, if superseded, been released)
+    holdTuner(tuned.then(function (mc) {
       if (gen === self.gen || !mc) return null;
       var sub = mc.MediaSubscription && mc.MediaSubscription[0];
       var op = sub && sub.MediaGrabOperation && sub.MediaGrabOperation[0];
       var uuid = op && op.Metadata && op.Metadata.Media && op.Metadata.Media[0] && op.Metadata.Media[0].uuid;
-      return uuid ? PL.plex.request('DELETE', '/transcode/sessions/' + uuid).catch(function () {}) : null;
-    }, function () {}).then(function () { if (self.tunePending === pending) self.tunePending = null; });
+      return uuid ? PL.plex.request('DELETE', '/transcode/sessions/' + uuid) : null;
+    }));
     tuned.then(function (mc) {
       if (!mc && gen !== self.gen) return;
       var sub = mc && mc.MediaSubscription && mc.MediaSubscription[0];
       var op = sub && sub.MediaGrabOperation && sub.MediaGrabOperation[0];
       var meta = op && op.Metadata;
       if (!meta || !meta.key) throw new Error('The tuner is busy. Another Plex app may be watching live TV.');
-      if (gen !== self.gen) return; // superseded: tunePending releases it
+      if (gen !== self.gen) return; // superseded: holdTuner's chain releases it
       self.liveMeta = meta;
       self.liveKey = meta.key;
       // the stream path names the consumer the server attached: /livetv/sessions/<uuid>/<id>/index.m3u8
@@ -2034,7 +2044,6 @@
       // an HTTP error from the tune is almost always a busy tuner or a dead stream
       if (err && err.status >= 400) err = new Error('Couldn\'t tune ' + (channel.title || 'this channel') + '. The tuner may be busy, or the channel is off air.');
       self.fail(err);
-      if (self.liveOsd) self.liveOsd.onState();
     });
   };
 
@@ -2092,14 +2101,12 @@
     }, delay);
   };
 
-  // Ends the tuner session. Resolves when the server has answered (or after 2 s), so a new tune
-  // doesn't race the old one for the tuner.
+  // Ends the tuner session. The next tune waits for the server's answer (holdTuner).
   Player.prototype.releaseLive = function () {
-    if (!this.liveUuid) return Promise.resolve();
+    if (!this.liveUuid) return;
     var uuid = this.liveUuid;
     this.liveUuid = null;
-    var req = PL.plex.request('DELETE', '/transcode/sessions/' + uuid).catch(function () {});
-    return Promise.race([req, new Promise(function (resolve) { setTimeout(resolve, 2000); })]);
+    holdTuner(PL.plex.request('DELETE', '/transcode/sessions/' + uuid));
   };
 
 
@@ -2664,6 +2671,8 @@
     this.stopTranscode();
     this.setStatus(PL.errorMessage(err) + (this.live ? '  ·  Choose another channel, or press ' + PL.keyLabel('Back') : '  ·  Press ' + PL.keyLabel('Back') + ' to return'), false);
     if (!this.live) PL.toast(PL.errorMessage(err)); // live: the banner stays up and says so
+    if (this.live) this.releaseLive();
+    if (this.liveOsd) this.liveOsd.onState();
   };
 
   // ---- Stopping --------------------------------------------------------------------------------
