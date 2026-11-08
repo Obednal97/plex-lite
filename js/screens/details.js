@@ -174,7 +174,7 @@
           var want = item.type === 'season' ? item.ratingKey : null;
           var deck = PL.plex.onDeck(full);
           self.onDeck = deck || null;
-          var idx = 0;
+          var idx = Math.max(0, seasons.indexOf(PL.plex.firstSeason(seasons)));
           seasons.forEach(function (s, i) {
             if (want ? s.ratingKey === want : deck && s.ratingKey === deck.parentRatingKey) idx = i;
           });
@@ -224,7 +224,8 @@
     var f = this.full;
     if (f.type === 'movie' || f.type === 'episode') return f;
     if (this.onDeck) return this.onDeck;
-    var first = this.seasons && this.seasons[0] && this.seasonEpisodes[this.seasons[0].ratingKey];
+    var season = this.seasons && PL.plex.firstSeason(this.seasons);
+    var first = season && this.seasonEpisodes[season.ratingKey];
     return first && first[0] ? first[0] : null;
   };
 

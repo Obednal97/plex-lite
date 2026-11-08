@@ -19,12 +19,11 @@
 
   // ---- The hero: the first title of the first shelf ------------------------------------------------
 
-  // Plays a title: films and episodes from where they were left; a show or season from its next
-  // episode (Plex's On Deck), else its page.
+  // Plays a title: films and episodes from where they were left; a show from what its page's Play
+  // starts (PL.plex.playTarget); a season from its next episode (Plex's On Deck), else its page.
   T.playItem = (item) => {
     if (item.type === 'movie' || item.type === 'episode') return T.play(item, { offset: item.viewOffset || 0 });
-    PL.plex.metadata(item.ratingKey).then((full) => {
-      const next = PL.plex.onDeck(full);
+    PL.plex.metadata(item.ratingKey).then((full) => (full.type === 'show' ? PL.plex.playTarget(full) : PL.plex.onDeck(full))).then((next) => {
       if (next) T.play(next, { offset: next.viewOffset || 0 });
       else T.open(item);
     }, (err) => T.toast(PL.errorMessage(err)));

@@ -134,19 +134,11 @@
     }
     return PL.plex.metadata(item.ratingKey).then(function (show) {
       var deck = PL.plex.onDeck(show);
-      if (deck) {
-        var how = deck.viewOffset > 0 ? 'resume' : (show.viewedLeafCount > 0 ? 'next' : 'start');
-        return { item: show, target: deck, how: how };
-      }
-      // nothing on deck (every episode watched): the first regular episode, specials last
-      return PL.plex.children(show.ratingKey).then(function (seasons) {
-        var regular = seasons.filter(function (s) { return s.index > 0; });
-        var season = regular[0] || seasons[0];
-        if (!season) throw new Error(show.title + ' has no episodes');
-        return PL.plex.children(season.ratingKey).then(function (eps) {
-          if (!eps[0]) throw new Error(show.title + ' has no episodes');
-          return { item: show, target: eps[0], how: 'again' };
-        });
+      return PL.plex.playTarget(show).then(function (target) {
+        if (!target) throw new Error(show.title + ' has no episodes');
+        // nothing on deck means every episode is watched
+        var how = !deck ? 'again' : deck.viewOffset > 0 ? 'resume' : (show.viewedLeafCount > 0 ? 'next' : 'start');
+        return { item: show, target: target, how: how };
       });
     });
   }
