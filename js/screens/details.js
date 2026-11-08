@@ -142,9 +142,9 @@
     this.longPress = true;
     this.el = PL.el('div', 'details');
     this.shadow = new ui.FocusShadow();
-    this.status = PL.el('div', 'loading');
-    this.status.appendChild(ui.spinner());
-    this.el.appendChild(this.status);
+    this.status = new ui.Status();
+    this.status.set('', true);
+    this.el.appendChild(this.status.el);
     var self = this;
     this.stack = new ui.VStack(this.el, {
       top: 120,
@@ -201,12 +201,11 @@
     });
     return p.then(function () {
       if (!self.alive) return;
-      self.status.style.display = 'none';
+      self.status.hide();
       self.build();
     }, function (err) {
-      if (!self.alive) return;
-      PL.clear(self.status);
-      self.status.appendChild(PL.el('div', '', PL.errorMessage(err)));
+      // (a reload that fails keeps the page as it was)
+      if (self.alive && !self.stack.zones.length) self.status.error(err, function () { self.load(); });
     });
   };
 
@@ -572,6 +571,7 @@
       return;
     }
     if (this.stack.zones.length) this.stack.focus(true);
+    else this.status.setFocused(true);
     this.dimForScroll();
   };
 
@@ -586,13 +586,14 @@
     PL.app.backdrop.dim(1);
     this.visible = false;
     this.stack.focus(false);
+    this.status.setFocused(false);
     this.shadow.hide();
   };
 
   DetailsScreen.prototype.destroy = function () { this.alive = false; };
 
   DetailsScreen.prototype.key = function (code) {
-    if (!this.stack.zones.length) return false;
+    if (!this.stack.zones.length) return this.status.key(code);
     return this.stack.key(code);
   };
 

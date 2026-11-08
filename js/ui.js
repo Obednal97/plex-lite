@@ -647,6 +647,44 @@
 
   ui.ButtonRow = ButtonRow;
 
+  // What a screen shows instead of its content: a spinner, a message, or a load error with Try again.
+  // The screen passes it focus and keys while it has nothing else. cls: 'loading' (centred) by default.
+  function Status(cls) {
+    this.el = PL.el('div', cls || 'loading');
+    this.row = null;
+    this.focused = false;
+  }
+
+  Status.prototype.set = function (text, spin) {
+    PL.clear(this.el);
+    this.row = null;
+    this.el.style.display = '';
+    if (spin) this.el.appendChild(ui.spinner());
+    if (text) this.el.appendChild(PL.el('div', '', text));
+  };
+
+  Status.prototype.error = function (err, retry) {
+    var self = this;
+    this.set(PL.errorMessage(err));
+    this.row = new ButtonRow([{ label: 'Try again', kind: 'primary', icon: 'refresh', action: function () { self.set('', true); retry(); } }]);
+    this.el.appendChild(this.row.el);
+    this.row.setFocused(this.focused);
+  };
+
+  Status.prototype.hide = function () {
+    this.set();
+    this.el.style.display = 'none';
+  };
+
+  Status.prototype.setFocused = function (on) {
+    this.focused = on;
+    if (this.row) this.row.setFocused(on);
+  };
+
+  Status.prototype.key = function (code) { return !!this.row && this.row.key(code); };
+
+  ui.Status = Status;
+
   // ---- Chip row (seasons, sort options) -------------------------------------------------------
 
   // chips: [{label, value}], opts: {selected, onChange(value, index), title}

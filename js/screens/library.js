@@ -138,9 +138,9 @@
     this.el = PL.el('div', 'mode-rec');
     this.hero = new Hero(this.el);
     this.hero.isVisible = function () { return screen.visible; };
-    this.status = PL.el('div', 'loading');
-    this.status.appendChild(ui.spinner());
-    this.el.appendChild(this.status);
+    this.status = new ui.Status();
+    this.status.set('', true);
+    this.el.appendChild(this.status.el);
     this.stackHost = PL.el('div', 'rec-stack');
     this.el.appendChild(this.stackHost);
     var self = this;
@@ -162,18 +162,14 @@
     PL.plex.get('/hubs/sections/' + section.key, { count: 20, excludeFields: 'file' }).then(function (mc) {
       if (!self.alive) return;
       var hubs = (mc.Hub || []).filter(PL.plex.isVideoHub);
-      self.status.style.display = 'none';
       if (!hubs.length) {
-        self.status.style.display = '';
-        PL.clear(self.status);
-        self.status.appendChild(PL.el('div', '', 'Nothing to recommend yet'));
+        self.status.set('Nothing to recommend yet');
         return;
       }
+      self.status.hide();
       self.build(hubs);
     }, function (err) {
-      if (!self.alive) return;
-      PL.clear(self.status);
-      self.status.appendChild(PL.el('div', '', PL.errorMessage(err)));
+      if (self.alive) self.status.error(err, function () { self.load(); });
     });
   };
 
@@ -286,6 +282,7 @@
 
   RecommendedMode.prototype.setFocused = function (on) {
     this.focused = on;
+    this.status.setFocused(on);
     if (this.stack.zones.length) this.stack.focus(on);
     if (!on) this.screen.shadow.hide();
   };
@@ -305,7 +302,7 @@
   };
 
   RecommendedMode.prototype.key = function (code) {
-    if (!this.stack.zones.length) return false;
+    if (!this.stack.zones.length) return this.status.key(code);
     var handled = this.stack.key(code);
     return handled;
   };
@@ -330,9 +327,9 @@
     this.count = PL.el('div', 'page-count fade');
     this.count.style.top = '228px';
     this.el.appendChild(this.count);
-    this.empty = PL.el('div', 'grid-empty');
-    this.empty.style.top = '320px';
-    this.el.appendChild(this.empty);
+    this.empty = new ui.Status('grid-empty');
+    this.empty.el.style.top = '320px';
+    this.el.appendChild(this.empty.el);
     var self = this;
     this.grid = new ui.Grid({
       columns: 6,
@@ -340,7 +337,11 @@
       anchor: 90,
       fetchPage: function (start, size) { return self.fetch(start, size); },
       onLoaded: function (total) { self.onLoaded(total); },
-      onError: function (err) { self.empty.textContent = PL.errorMessage(err); },
+      // the first page failed: nothing to show, so Try again (later pages are asked for again)
+      onError: function (err) {
+        if (self.grid.loaded) self.empty.set(PL.errorMessage(err));
+        else self.empty.error(err, function () { self.apply(); });
+      },
       onFocusItem: function (item, index) {
         if (self.screen.visible) self.ambient(item);
         self.rail.setCurrent(PL.az.slotAt(self.letters, index));
@@ -395,7 +396,7 @@
 
   AllMode.prototype.onLoaded = function (total) {
     this.count.textContent = total ? total.toLocaleString() + (total === 1 ? ' title' : ' titles') : '';
-    this.empty.textContent = total ? '' : 'Nothing matches these filters';
+    this.empty.set(total ? '' : 'Nothing matches these filters');
     if (!total && (this.area === 'grid' || this.area === 'rail')) this.focusArea('bar');
     this.paintRail();
   };
@@ -458,6 +459,7 @@
     if (area === 'rail' && !this.rail.shown) area = 'grid';
     this.area = area;
     this.bar.setFocused(this.focused && area === 'bar');
+    this.empty.setFocused(this.focused && area === 'retry');
     this.grid.setFocused(this.focused && area === 'grid');
     this.rail.setFocused(this.focused && area === 'rail');
   };
@@ -479,7 +481,8 @@
     this.paintBar();
     this.screen.paintSurprise();
     this.count.textContent = '';
-    this.empty.textContent = '';
+    this.empty.set();
+    if (this.area === 'retry') this.focusArea('bar');
     this.flash.hide();
     this.grid.reset(0);
     this.loadLetters();
@@ -559,11 +562,16 @@
     }
     if (this.area === 'bar') {
       if (this.bar.key(code)) return true;
-      if (code === K.DOWN && this.grid.total > 0) {
-        this.focusArea('grid');
+      if (code === K.DOWN && (this.grid.total > 0 || this.empty.row)) {
+        this.focusArea(this.grid.total > 0 ? 'grid' : 'retry');
         return true;
       }
       return false;
+    }
+    if (this.area === 'retry') {
+      if (code !== K.UP) return this.empty.key(code);
+      this.focusArea('bar');
+      return true;
     }
     if (this.area === 'rail') {
       if (this.rail.key(code)) return true;
