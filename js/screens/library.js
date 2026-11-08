@@ -177,38 +177,41 @@
     });
   };
 
-  RecommendedMode.prototype.build = function (hubs) {
+  function hubTotal(hub) { return hub.more ? hub.size + 100 : hub.size; }
+
+  RecommendedMode.prototype.shelf = function (hub) {
     var self = this;
-    var shadow = this.screen.shadow;
-    this.hubs = hubs;
-    var zones = hubs.map(function (hub) {
-      return new ui.Shelf({
-        title: hub.title,
-        items: hub.Metadata,
-        kind: shelfKind(hub),
-        total: hub.more ? hub.size + 100 : hub.size,
-        shadow: shadow,
-        loadMore: hub.more ? function (start) { return PL.plex.hubPage(hub, start, 20); } : null,
-        onFocusItem: function (item) { self.hero.update(item); },
-        // Continue Watching and Recently Released Episodes play at once (ui.playsOnSelect)
-        onSelect: function (item) {
-          if (ui.playsOnSelect(hub, item)) PL.app.push(screens.player(item, { offset: item.viewOffset || 0 }));
-          else PL.app.push(screens.details(item));
-        },
-      });
+    return new ui.Shelf({
+      title: hub.title,
+      items: hub.Metadata,
+      kind: shelfKind(hub),
+      total: hubTotal(hub),
+      shadow: this.screen.shadow,
+      loadMore: hub.more ? function (start) { return PL.plex.hubPage(hub, start, 20); } : null,
+      onFocusItem: function (item) { self.hero.update(item); },
+      // Continue Watching and Recently Released Episodes play at once (ui.playsOnSelect)
+      onSelect: function (item) {
+        if (ui.playsOnSelect(hub, item)) PL.app.push(screens.player(item, { offset: item.viewOffset || 0 }));
+        else PL.app.push(screens.details(item));
+      },
     });
+  };
+
+  RecommendedMode.prototype.build = function (hubs) {
+    this.hubs = hubs;
+    var zones = hubs.map(this.shelf, this);
     this.baseZones = zones; // the Plex rows, one per hub (plugin rows may sit between them)
     this.stack.setZones(zones, 0);
     this.stack.enter();
     if (hubs[0] && hubs[0].Metadata[0] && this.screen.visible) this.hero.apply(hubs[0].Metadata[0]);
     if (this.focused) this.stack.focus(true);
-    this.addPluginShelves(zones);
+    this.addPluginShelves();
   };
 
   // Plugins may add shelves among the Plex rows (shelf.at: after that many of them; at the end
   // without it). Each plugin's arrive when it answers (a slow one doesn't hold back the others) and
   // are put in without moving the focus off its row.
-  RecommendedMode.prototype.addPluginShelves = function (base) {
+  RecommendedMode.prototype.addPluginShelves = function () {
     if (!PL.plugins || !PL.plugins.shelfRows) return;
     var self = this;
     var shadow = this.screen.shadow;
@@ -228,34 +231,56 @@
       return row;
     };
     var place = function (shelves) {
-      if (!self.alive || self.baseZones !== base || !shelves || !shelves.length) return;
+      if (!self.alive || !shelves || !shelves.length) return;
       var extra = shelves.filter(function (sh) { return sh && sh.items && sh.items.length; }).map(function (sh) {
         return { at: sh.at, row: zoneFor(sh) };
       });
       if (!extra.length) return;
-      var focused = self.focused;
-      var current = self.stack.zones[self.stack.index];
-      if (focused) self.stack.focus(false);
-      var zones = PL.plugins.placeRows(base, extra);
-      self.stack.setZones(zones, Math.max(0, zones.indexOf(current)));
-      if (focused) self.stack.focus(true);
+      self.pluginRows = extra;
+      self.setRows();
     };
     PL.plugins.shelfRows(this.screen.section, place).then(null, function () { /* plugin failures never affect the screen */ });
   };
 
-  // Called when coming back from details or the player: progress may have changed.
+  // Puts the Plex rows and the plugin rows on screen. The focus stays on its row (or its place, if
+  // the row went), or on `index`.
+  RecommendedMode.prototype.setRows = function (index) {
+    var focused = this.focused;
+    var current = this.stack.zones[this.stack.index];
+    if (focused) this.stack.focus(false);
+    var zones = this.pluginRows ? PL.plugins.placeRows(this.baseZones, this.pluginRows) : this.baseZones;
+    var at = zones.indexOf(current);
+    this.stack.setZones(zones, index != null ? index : at >= 0 ? at : this.stack.index);
+    if (focused) this.stack.focus(true);
+  };
+
+  // Called when coming back from details or the player: progress may have changed, and rows may
+  // have come or gone (Continue Watching after a first watch). Rows that stay keep their cards.
   RecommendedMode.prototype.refresh = function () {
     if (!this.hubs || Date.now() - this.loadedAt < 15000) return;
     var self = this;
     this.loadedAt = Date.now();
     PL.plex.get('/hubs/sections/' + this.screen.section.key, { count: 20, excludeFields: 'file' }).then(function (mc) {
       if (!self.alive) return;
-      var fresh = {};
-      (mc.Hub || []).forEach(function (h) { fresh[h.hubIdentifier] = h; });
-      self.hubs.forEach(function (hub, i) {
-        var h = fresh[hub.hubIdentifier];
-        if (h && h.Metadata) self.baseZones[i].replaceItems(h.Metadata, h.more ? h.size + 100 : h.size);
+      var hubs = (mc.Hub || []).filter(PL.plex.isVideoHub);
+      if (!hubs.length) return;
+      var old = {};
+      self.hubs.forEach(function (hub, i) { old[hub.hubIdentifier] = self.baseZones[i]; });
+      var same = hubs.length === self.hubs.length;
+      var base = hubs.map(function (h, i) {
+        var shelf = old[h.hubIdentifier];
+        if (self.hubs[i] && self.hubs[i].hubIdentifier !== h.hubIdentifier) same = false;
+        if (!shelf) return self.shelf(h);
+        shelf.replaceItems(h.Metadata, hubTotal(h));
+        return shelf;
       });
+      self.hubs = hubs;
+      if (same) return;
+      self.baseZones = base;
+      var top = self.stack.index === 0;
+      self.setRows(top ? 0 : null);
+      var z = top && self.stack.current();
+      if (z && z.current() && self.screen.visible) self.hero.update(z.current());
     }, function () { /* keep what is on screen */ });
   };
 

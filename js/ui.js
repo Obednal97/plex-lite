@@ -400,16 +400,25 @@
     return false;
   };
 
+  // A card stays when the same Plex item, with the same progress, is still in its place (shelves with
+  // their own makeCard show more than that, so theirs are always redrawn).
   Shelf.prototype.replaceItems = function (items, total) {
     var key = this.items[this.index] && this.items[this.index].ratingKey;
+    var old = this.items;
     this.items = items.slice();
     this.total = Math.max(total || 0, this.items.length);
     var found = -1;
     for (var i = 0; i < this.items.length; i++) if (this.items[i].ratingKey === key) { found = i; break; }
     this.index = PL.clamp(found >= 0 ? found : this.index, 0, Math.max(0, this.items.length - 1));
     var self = this;
-    Object.keys(this.nodes).forEach(function (k) { self.track.removeChild(self.nodes[k]); });
-    this.nodes = {};
+    Object.keys(this.nodes).forEach(function (k) {
+      var a = old[k];
+      var b = self.items[k];
+      if (!self.opts.makeCard && a && b && a.ratingKey != null && a.ratingKey === b.ratingKey &&
+        a.viewOffset === b.viewOffset && a.viewCount === b.viewCount && a.viewedLeafCount === b.viewedLeafCount) return;
+      self.track.removeChild(self.nodes[k]);
+      delete self.nodes[k];
+    });
     this.render();
   };
 
