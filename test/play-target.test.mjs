@@ -59,6 +59,25 @@ test('play target: the TV details page opens on Season 1 and its Play starts S1 
   assert.equal(screen.playTarget().ratingKey, 'e11');
 });
 
+test('play target: the TV details page opened from a later season, or reloaded there, still offers S1 E1', async () => {
+  const PL = env(finished, [SPECIALS, S1, S2]);
+  const asked = [];
+  const get = PL.plex.get;
+  PL.plex.get = (path, q) => { asked.push(path); return get(path, q); };
+  const screen = PL.screens.details({ type: 'season', ratingKey: 's2', parentRatingKey: 'show' });
+  await wait(20);
+  assert.equal(screen.seasonIndex, 2);
+  assert.equal(screen.playTarget().ratingKey, 'e11');
+  assert.match(screen.buttonRow.buttons[0].label, /^Play/);
+  await screen.reload();
+  assert.equal(screen.playTarget().ratingKey, 'e11');
+  // opened on Season 1 itself, its episodes are asked for once
+  asked.length = 0;
+  PL.screens.details({ type: 'show', ratingKey: 'show' });
+  await wait(20);
+  assert.equal(asked.filter((p) => p === '/library/metadata/s1/children').length, 1);
+});
+
 test('play target: Surprise Me agrees, and still says "again" for a finished show', async () => {
   const PL = env(finished, [SPECIALS, S1, S2]);
   const r = await PL.surprise.resolve(finished);

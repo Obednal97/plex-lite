@@ -544,13 +544,16 @@
   };
 
   // What Play starts for a show (metadata from plex.metadata): On Deck, else the first season's first
-  // episode. Resolves null when there is nothing to play.
-  plex.playTarget = function (show) {
+  // episode. Resolves null when there is nothing to play. A page that already has the seasons, or
+  // caches episodes, passes them (seasons; episodes(season) -> Promise<episodes>).
+  plex.playTarget = function (show, seasons, episodes) {
     var deck = plex.onDeck(show);
     if (deck) return Promise.resolve(deck);
-    return plex.children(show.ratingKey).then(function (seasons) {
-      var season = plex.firstSeason(seasons);
-      return season ? plex.children(season.ratingKey).then(function (eps) { return eps[0] || null; }) : null;
+    var list = seasons ? Promise.resolve(seasons) : plex.children(show.ratingKey);
+    return list.then(function (all) {
+      var season = plex.firstSeason(all);
+      if (!season) return null;
+      return (episodes ? episodes(season) : plex.children(season.ratingKey)).then(function (eps) { return eps[0] || null; });
     });
   };
 

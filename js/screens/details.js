@@ -179,7 +179,12 @@
             if (want ? s.ratingKey === want : deck && s.ratingKey === deck.parentRatingKey) idx = i;
           });
           self.seasonIndex = idx;
-          return seasons.length ? self.episodesFor(seasons[idx]) : [];
+          if (!seasons.length) { self.showTarget = null; return null; }
+          // Play's episode may be in another season than the one shown (opened from a season, or a
+          // reload): load that one too, sharing the request when it is the same season
+          var shown = self.episodesFor(seasons[idx]);
+          var target = PL.plex.playTarget(full, seasons, function (s) { return s === seasons[idx] ? shown : self.episodesFor(s); });
+          return Promise.all([shown, target.then(function (t) { self.showTarget = t; }, function () { self.showTarget = null; })]);
         });
       }
       if (full.type === 'episode') {
@@ -218,14 +223,11 @@
     });
   };
 
-  // What Play does: resume/start this movie or episode, or the show's next episode.
+  // What Play does: resume/start this movie or episode, or the show's next episode (PL.plex.playTarget).
   DetailsScreen.prototype.playTarget = function () {
     var f = this.full;
     if (f.type === 'movie' || f.type === 'episode') return f;
-    if (this.onDeck) return this.onDeck;
-    var season = this.seasons && PL.plex.firstSeason(this.seasons);
-    var first = season && this.seasonEpisodes[season.ratingKey];
-    return first && first[0] ? first[0] : null;
+    return this.showTarget || null;
   };
 
   DetailsScreen.prototype.trailer = function () {
