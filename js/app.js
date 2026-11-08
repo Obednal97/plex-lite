@@ -393,7 +393,13 @@
       });
     });
     tabs.push({ id: 'settings', label: 'Settings', make: function () { return PL.screens.settings(); } });
-    app.tabs.setTabs(tabs);
+    // a rebuild (Live TV or a late plugin's tabs joining) keeps the selected and the focused tab
+    var bar = app.tabs;
+    var ids = tabs.map(function (t) { return t.id; });
+    var was = function (i) { return Math.max(0, ids.indexOf(bar.tabs[i] && bar.tabs[i].id)); };
+    bar.selected = was(bar.selected);
+    bar.index = was(bar.index);
+    bar.setTabs(tabs);
   };
 
   // Launch always opens on TV Shows (the most visual first screen), else the first library, else Search.
@@ -413,11 +419,17 @@
     PL.firstrun.run(load);
   };
 
-  // The server answers: the libraries, Live TV, plugins, then the first tab.
+  // The server answers: the libraries, plugins, then the first tab. Live TV's tab joins when the
+  // DVR check answers (it can take seconds), so it never holds back the others.
+  var loads = 0;
   function load(server) {
-    var dvrs = PL.plex.get('/livetv/dvrs', null, { timeout: 6000 }).then(function (mc) {
-      return !!(mc && mc.Dvr && mc.Dvr.length);
-    }, function () { return false; });
+    var seq = ++loads;
+    app.hasLiveTv = false;
+    PL.plex.get('/livetv/dvrs', null, { timeout: 6000 }).then(function (mc) {
+      if (!mc || !mc.Dvr || !mc.Dvr.length || seq !== loads) return;
+      app.hasLiveTv = true;
+      if (app.ready) app.buildTabs();
+    }, function () {});
     // installed plugins are loaded before the tab bar is built (they may add tabs); capped wait
     var plugins = PL.pluginHost && PL.pluginHost.autoStart ? Promise.race([
       PL.pluginHost.autoStart(),
@@ -449,25 +461,14 @@
         throw err;
       });
     });
-    return Promise.all([sections, dvrs, plugins]).then(function (res) {
+    return Promise.all([sections, plugins]).then(function (res) {
       app.sections = res[0];
-      app.hasLiveTv = res[1];
       app.buildTabs();
       app.selectTab(app.startTab());
       app.ready = true;
       PL.plex.checkProfileAdmin();
-      // plugins that loaded after the 3 s wait may add tabs: rebuild, keeping the tab
-      if (PL.pluginHost && PL.pluginHost.booted) {
-        PL.pluginHost.booted.then(function () {
-          var before = app.tabs.tabs.map(function (t) { return t.id; }).join();
-          var current = app.tabs.tabs[app.tabs.selected];
-          app.buildTabs();
-          var ids = app.tabs.tabs.map(function (t) { return t.id; });
-          if (ids.join() === before) return;
-          app.tabs.selected = Math.max(0, ids.indexOf(current && current.id));
-          app.tabs.paint();
-        });
-      }
+      // plugins that loaded after the 3 s wait may add tabs
+      if (PL.pluginHost && PL.pluginHost.booted) PL.pluginHost.booted.then(app.buildTabs);
       launch.run();
       // one-time tip so the hold-OK quick actions are discoverable
       if (!PL.storage.get('tip.holdOk', false)) {
