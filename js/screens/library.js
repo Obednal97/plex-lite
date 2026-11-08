@@ -273,10 +273,10 @@
       self.hubs = hubs;
       if (same) return;
       self.baseZones = base;
-      var top = self.stack.index === 0;
-      self.setRows(top ? 0 : null);
-      var z = top && self.stack.current();
-      if (z && z.current() && self.screen.visible) self.hero.update(z.current());
+      var row = self.stack.current();
+      self.setRows();
+      var z = self.stack.current();
+      if (z !== row && z && z.current() && self.screen.visible) self.hero.update(z.current());
     }, function () { /* keep what is on screen */ });
   };
 
@@ -337,9 +337,10 @@
       anchor: 90,
       fetchPage: function (start, size) { return self.fetch(start, size); },
       onLoaded: function (total) { self.onLoaded(total); },
-      // the first page failed: nothing to show, so Try again (later pages are asked for again)
+      // the first page failed: nothing to show, so Try again; a later page is asked for again when
+      // scrolled to, and its error must not cover the grid
       onError: function (err) {
-        if (self.grid.loaded) self.empty.set(PL.errorMessage(err));
+        if (self.grid.loaded) PL.toast(PL.errorMessage(err));
         else self.empty.error(err, function () { self.apply(); });
       },
       onFocusItem: function (item, index) {
@@ -612,9 +613,9 @@
     this.count = PL.el('div', 'page-count fade');
     this.count.style.top = '228px';
     this.el.appendChild(this.count);
-    this.empty = PL.el('div', 'grid-empty');
-    this.empty.style.top = '310px';
-    this.el.appendChild(this.empty);
+    this.empty = new ui.Status('grid-empty');
+    this.empty.el.style.top = '310px';
+    this.el.appendChild(this.empty.el);
     var self = this;
     this.grid = new ui.Grid({
       columns: 6,
@@ -629,9 +630,12 @@
       },
       onLoaded: function (total) {
         self.count.textContent = total ? total + (total === 1 ? ' collection' : ' collections') : '';
-        self.empty.textContent = total ? '' : 'No collections in this library';
+        self.empty.set(total ? '' : 'No collections in this library');
       },
-      onError: function (err) { self.empty.textContent = PL.errorMessage(err); },
+      onError: function (err) {
+        if (self.grid.loaded) PL.toast(PL.errorMessage(err));
+        else self.empty.error(err, function () { self.grid.reset(0); });
+      },
       onFocusItem: function (item) { if (self.screen.visible) self.ambient(item); self.screen.updateHeader(); },
       onSelect: function (item) {
         PL.app.push(screens.items(item.title, '/library/collections/' + item.ratingKey + '/children', {}, { collection: item }));
@@ -647,6 +651,7 @@
 
   CollectionsMode.prototype.setFocused = function (on) {
     this.focused = on;
+    this.empty.setFocused(on);
     this.grid.setFocused(on);
     if (!on) this.screen.shadow.hide();
   };
@@ -656,7 +661,7 @@
     var item = this.grid.items[this.grid.index];
     PL.app.backdrop.set(item ? ui.ambient(item.art || item.thumb) : null, 'ambient');
   };
-  CollectionsMode.prototype.key = function (code) { return this.grid.total > 0 && this.grid.key(code); };
+  CollectionsMode.prototype.key = function (code) { return this.grid.total > 0 ? this.grid.key(code) : this.empty.key(code); };
   CollectionsMode.prototype.hide = function () { this.ambient.cancel(); };
   CollectionsMode.prototype.destroy = function () { this.ambient.cancel(); };
 
@@ -845,6 +850,9 @@
     }
     el.appendChild(headHost);
     el.appendChild(count);
+    var status = new ui.Status('grid-empty');
+    status.el.style.top = '270px';
+    el.appendChild(status.el);
     var ambient = PL.debounce(function (item) {
       if (item) PL.app.backdrop.set(ui.ambient(ui.artPath(item)), 'ambient');
     }, 400);
@@ -875,11 +883,15 @@
         });
       },
       onLoaded: function (total) {
+        status.hide();
         count.textContent = total ? total + (total === 1 ? ' title' : ' titles') : 'Nothing here';
         if (pill) pill.style.display = total >= 2 ? '' : 'none';
         if (area === 'pill' && !pillShown()) focusPill(false);
       },
-      onError: function (err) { count.textContent = PL.errorMessage(err); },
+      onError: function (err) {
+        if (grid.loaded) PL.toast(PL.errorMessage(err));
+        else status.error(err, function () { grid.reset(0); });
+      },
       onFocusItem: function (item) {
         ambient(item);
         var scrolled = grid.rowOf(grid.index) > 0;
@@ -899,8 +911,9 @@
         PL.app.backdrop.set(item ? ui.ambient(ui.artPath(item)) : null, 'ambient');
         if (area === 'pill') pill.classList.add('focused');
         else grid.setFocused(true);
+        status.setFocused(true);
       },
-      hide: function () { ambient.cancel(); grid.setFocused(false); },
+      hide: function () { ambient.cancel(); grid.setFocused(false); status.setFocused(false); },
       destroy: function () { ambient.cancel(); },
       key: function (code) {
         if (area === 'pill') {
@@ -908,6 +921,7 @@
           if (code === K.DOWN) { focusPill(false); return true; }
           return code === K.LEFT || code === K.RIGHT || code === K.UP;
         }
+        if (!grid.loaded) return status.key(code);
         if (grid.key(code)) return true;
         if (code === K.UP && pillShown()) {
           focusPill(true);

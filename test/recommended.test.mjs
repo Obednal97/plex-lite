@@ -33,16 +33,28 @@ async function comeBack(rec, screen) {
   await wait(10);
 }
 
-test('recommended: a row that appears while away (Continue Watching) is added, focus stays at the top', async () => {
+test('recommended: a row that appears above while away (Continue Watching) is added, focus stays on its row', async () => {
   const cw = hub('movie.inprogress.1', 'Continue Watching', [film(9, { viewOffset: 60000 })]);
   const { rec, screen } = env([[ADDED, GENRE], [cw, ADDED, GENRE]]);
   await wait(10);
   assert.deepEqual(titles(rec), ['Recently Added', 'Comedy']);
+  assert.equal(rec.stack.index, 0);
+  const added = rec.stack.zones[0];
   const kept = rec.stack.zones[1];
   await comeBack(rec, screen);
   assert.deepEqual(titles(rec), ['Continue Watching', 'Recently Added', 'Comedy']);
-  assert.equal(rec.stack.index, 0);
+  assert.equal(rec.stack.current(), added);
   assert.equal(rec.stack.zones[2], kept, 'unchanged rows are the same shelves');
+});
+
+test('recommended: when the top row the focus was on goes, the focus goes to the new top row', async () => {
+  const cw = hub('movie.inprogress.1', 'Continue Watching', [film(9, { viewOffset: 60000 })]);
+  const { rec, screen } = env([[cw, ADDED, GENRE], [ADDED, GENRE]]);
+  await wait(10);
+  assert.equal(rec.stack.index, 0);
+  await comeBack(rec, screen);
+  assert.deepEqual(titles(rec), ['Recently Added', 'Comedy']);
+  assert.equal(rec.stack.index, 0);
 });
 
 test('recommended: an emptied row goes, and the focus stays on its own row', async () => {
