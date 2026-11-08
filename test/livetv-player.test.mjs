@@ -146,3 +146,28 @@ test('live player: a tune that never answers holds the next one back only so lon
   // longer than the slowest real tune (14 s), shorter than the tune request's own 45 s timeout
   assert.ok(at > 14000 && at < 45000, 'c2 tuned at ' + at);
 });
+
+test('live player: an error after a good tune releases the tuner and the banner says so', async (t) => {
+  const E = stage(t);
+  const tuner = oneTuner(E);
+  const base = E.handler;
+  E.handler = (m, path, params) => (/decision/.test(path)
+    ? Promise.reject(Object.assign(new Error('Transcoder failed'), { status: 500 }))
+    : base(m, path, params));
+  const p = E.open(0);
+  await run(t, TUNE_MS + 500);
+  assert.equal(p.state, 'error');
+  assert.equal(p.liveUuid, null);
+  assert.ok(tuner.when('release', 'c1') >= TUNE_MS);
+  assert.equal(pill(p), 'NO SIGNAL');
+  // the stream ending is an error too
+  E.handler = base;
+  p.tuneChannel(chans[1], 0);
+  await run(t, TUNE_MS + 500);
+  assert.equal(p.liveUuid, 'grab-c2');
+  p.onEnded();
+  assert.equal(p.liveUuid, null);
+  assert.equal(pill(p), 'NO SIGNAL');
+  assert.deepEqual(tuner.overlaps, []);
+  p.exit();
+});

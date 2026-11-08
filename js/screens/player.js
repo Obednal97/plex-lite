@@ -2044,7 +2044,6 @@
       // an HTTP error from the tune is almost always a busy tuner or a dead stream
       if (err && err.status >= 400) err = new Error('Couldn\'t tune ' + (channel.title || 'this channel') + '. The tuner may be busy, or the channel is off air.');
       self.fail(err);
-      if (self.liveOsd) self.liveOsd.onState();
     });
   };
 
@@ -2672,6 +2671,8 @@
     this.stopTranscode();
     this.setStatus(PL.errorMessage(err) + (this.live ? '  ·  Choose another channel, or press ' + PL.keyLabel('Back') : '  ·  Press ' + PL.keyLabel('Back') + ' to return'), false);
     if (!this.live) PL.toast(PL.errorMessage(err)); // live: the banner stays up and says so
+    if (this.live) this.releaseLive();
+    if (this.liveOsd) this.liveOsd.onState();
   };
 
   // ---- Stopping --------------------------------------------------------------------------------
