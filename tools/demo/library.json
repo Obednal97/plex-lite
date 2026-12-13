@@ -2371,8 +2371,8 @@
    "author": "Stanley Donen"
   },
   "hgf": {
-   "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/f/fb/His_Girl_Friday_%281940%29.webm/His_Girl_Friday_%281940%29.webm.1080p.vp9.webm",
-   "height": 1080,
+   "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/f/fb/His_Girl_Friday_%281940%29.webm/His_Girl_Friday_%281940%29.webm.480p.vp9.webm",
+   "height": 480,
    "durationSec": 5517.5,
    "file": "File:His Girl Friday (1940).webm",
    "page": "https://commons.wikimedia.org/wiki/File%3AHis_Girl_Friday_%281940%29.webm",
@@ -2551,7 +2551,7 @@
    "author": "Walter Reade Organization, Inc."
   },
   "hgf-trailer": {
-   "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/c/ca/His_Girl_Friday_%281940%29_by_Howard_Hawks%2C_Trailer.webm/His_Girl_Friday_%281940%29_by_Howard_Hawks%2C_Trailer.webm.1080p.vp9.webm",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/c/ca/His_Girl_Friday_%281940%29_by_Howard_Hawks%2C_Trailer.webm",
    "height": 1080,
    "durationSec": 178.4,
    "file": "File:His Girl Friday (1940) by Howard Hawks, Trailer.webm",
