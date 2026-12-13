@@ -7,21 +7,19 @@
 (() => {
   const PL = window.PL = window.PL || {};
 
-  // Under this width the layer always takes over (phones, portrait tablets, narrow windows); up to
-  // WIDE_TOUCH a touch-first device (an iPad in landscape) keeps it too, since the TV layout
-  // doesn't scroll by touch. Above that, or with Controls pinned to Remote, it's the TV stage.
+  // Under this width the layer takes over (phones, portrait tablets, narrow windows); a touch-first
+  // device (an iPad in landscape, a Surface in tablet mode) keeps it at any width, since the TV
+  // layout doesn't scroll by touch. A TV or console browser (its D-pad can't drive the layer), or
+  // Controls pinned to Remote, keeps the TV stage at any width.
   const NARROW = 1100;
-  const WIDE_TOUCH = 1400;
   const PHONE = 600;
   const SHORT = 500;
 
-  // env: {width, setting: 'auto'|'remote'|'touch'|'pointer', detected: 'remote'|'touch'|'pointer'}
+  // env: {width, setting: 'auto'|'remote'|'touch'|'pointer', detected: 'remote'|'touch'|'pointer', tv}
   function wanted(env) {
-    if (env.setting === 'remote') return false;
+    if (env.setting === 'remote' || (env.tv && env.setting !== 'touch')) return false;
     if (!(env.width > 0)) return false;
-    if (env.width < NARROW) return true;
-    const touchy = env.setting === 'touch' || (env.setting === 'auto' && env.detected === 'touch');
-    return touchy && env.width <= WIDE_TOUCH;
+    return env.width < NARROW || env.setting === 'touch' || (env.setting === 'auto' && env.detected === 'touch');
   }
 
   // 'phone' (one column, under 600 px) or 'tablet' (two columns); short: a phone on its side.
@@ -69,6 +67,7 @@
   }
 
   // A title's quick actions (long-press or "…"), as on the TV (js/screens/common.js itemMenu).
+  // opts: {clock(ms), onDetails: on the title's own page, page: the ratingKey of the title page on top}
   // -> [{id, label}] ids: resume, play, restart, watched, unwatched, show, details
   function menuRows(item, opts) {
     const t = item && item.type;
@@ -91,10 +90,11 @@
     if (!watched) rows.push({ id: 'watched', label: 'Mark as watched' });
     if (watched || partial) rows.push({ id: 'unwatched', label: 'Mark as unwatched' });
     // the title's pages last: Go to episode and Go to show (an episode's card may play when chosen,
-    // PL.ui.playsOnSelect), or Details
-    if (!o.onDetails) rows.push({ id: 'details', label: t === 'episode' ? 'Go to episode' : 'Details' });
-    if (t === 'episode' && item.grandparentRatingKey) rows.push({ id: 'show', label: 'Go to show' });
-    if (t === 'season' && item.parentRatingKey) rows.push({ id: 'show', label: 'Go to show' });
+    // PL.ui.playsOnSelect), or Details; not the page already on top (o.page: its ratingKey)
+    const here = (key) => key != null && o.page != null && String(key) === String(o.page);
+    if (!o.onDetails && !here(item.ratingKey)) rows.push({ id: 'details', label: t === 'episode' ? 'Go to episode' : 'Details' });
+    const show = t === 'episode' ? item.grandparentRatingKey : t === 'season' ? item.parentRatingKey : null;
+    if (show && !here(show)) rows.push({ id: 'show', label: 'Go to show' });
     return rows;
   }
 
@@ -105,5 +105,5 @@
     return Math.floor((width - gutter - gap * Math.floor(across)) / across);
   }
 
-  PL.touchLogic = { wanted, layout, tabs, startTab, backAction, imageWidth, menuRows, cardWidth, NARROW, WIDE_TOUCH, PHONE };
+  PL.touchLogic = { wanted, layout, tabs, startTab, backAction, imageWidth, menuRows, cardWidth, NARROW, PHONE };
 })();

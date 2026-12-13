@@ -107,6 +107,51 @@ test('web: a touch switches to touch, and the tap\'s emulated mouse events don\'
   assert.deepEqual(seen, ['touch/touch']);
 });
 
+test('web: on the TV stage (a touch laptop) a touch is a click: the mouse layout stays', () => {
+  const p = page({ media: MOUSE });
+  let layer = false;
+  p.PL.touch = { wanted: () => layer };
+  p.fire('pointerdown', { pointerType: 'touch' });
+  assert.deepEqual([p.PL.input.mode(), p.PL.input.nav()], ['pointer', 'pointer']);
+  // the phone and tablet layer: touch
+  layer = true;
+  p.tick(5000);
+  p.fire('pointerdown', { pointerType: 'touch' });
+  assert.deepEqual([p.PL.input.mode(), p.PL.input.nav()], ['touch', 'touch']);
+  // back on the stage, the next touch brings the mouse layout back
+  layer = false;
+  p.fire('touchstart', {});
+  assert.deepEqual([p.PL.input.mode(), p.PL.input.nav()], ['pointer', 'pointer']);
+  // a TV browser stays remote
+  const tv = page({ media: MOUSE, ua: 'Mozilla/5.0 (Linux; Android 11; SHIELD Android TV) Chrome/120' });
+  tv.PL.touch = { wanted: () => false };
+  tv.fire('pointerdown', { pointerType: 'touch' });
+  assert.equal(tv.PL.input.mode(), 'remote');
+});
+
+test('web: TV and console browsers by their user agent', () => {
+  const tvs = [
+    'Mozilla/5.0 (Linux; Android 11; SHIELD Android TV Build/RQ1A) AppleWebKit/537.36 Chrome/120 Safari/537.36',
+    'Mozilla/5.0 (Linux; Android 12.0; Build/STTL) AppleWebKit/537.36 Chrome/120 Safari/537.36 CrKey/1.56 DeviceType/AndroidTV',
+    'Mozilla/5.0 (Linux; Android 10; BRAVIA 4K VH2) AppleWebKit/537.36 Chrome/120',
+    'Mozilla/5.0 (Linux; Android 9; GoogleTV) AppleWebKit/537.36 Chrome/120',
+    'Mozilla/5.0 (Linux; VIDAA 7.0) AppleWebKit/537.36 Chrome/120',
+    'Mozilla/5.0 (Linux; NETTV/5.0) AppleWebKit/537.36 Chrome/120',
+    'Roku/DVP-12.0 (12.0.0.4182)',
+    'Opera/9.80 (Linux mips; Opera TV Store/5581) Presto/2.12.362 Version/12.11',
+    'Mozilla/5.0 (Linux; Android 9; AFTMM Build/PS7233) AppleWebKit/537.36 Silk/120',
+  ];
+  for (const ua of tvs) {
+    const p = page({ media: MOUSE, ua });
+    assert.equal(p.PL.input.mode(), 'remote', ua);
+    assert.equal(p.PL.input.tv(), true, ua);
+  }
+  for (const ua of ['Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36',
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15']) {
+    assert.equal(page({ media: MOUSE, ua }).PL.input.tv(), false, ua);
+  }
+});
+
 test('web: a real mouse move switches to pointer; a still cursor does not', () => {
   const p = page({ media: TOUCH });
   move(p, 100, 100);

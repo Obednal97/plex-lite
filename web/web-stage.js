@@ -45,8 +45,9 @@
   //   desk (a laptop or desktop with a mouse): one stage px is `dens` CSS px (DESK by default), like
   //     any web page, and the stage is as wide and as tall as the window then holds. A bigger window, or zooming the browser
   //     out, shows more; zooming in makes everything bigger. Never narrower than DESK_MIN_W or
-  //     shorter than 900 stage px (it scales down to fit instead); past DESK_MAX_W wide it scales up with the
-  //     window instead of growing (unless the window is also very short). No bars.
+  //     shorter than 900 stage px (it scales down to fit instead); past DESK_MAX_W wide (at the default
+  //     size; the size setting moves that point too) it scales up with the window instead of growing
+  //     (unless the window is also very short). No bars.
   //   otherwise (the 10-foot view): the TV's 1920 px wide stage scaled to the window's width, as tall
   //     as the window holds (900 to 1440); narrower than 4:3 the 1920x1080 stage fitted with bars.
   // -> {w, h, scale, x, y}: stage px, CSS px per stage px, and the stage's offset in the window.
@@ -54,7 +55,8 @@
     var s;
     var H;
     if (desk) {
-      s = Math.min(Math.max(dens == null ? DESK : density(dens), w / DESK_MAX_W), w / DESK_MIN_W, h / MIN_H);
+      var d = dens == null ? DESK : density(dens);
+      s = Math.min(Math.max(d, (w / DESK_MAX_W) * (d / DESK)), w / DESK_MIN_W, h / MIN_H);
       var W = Math.max(DESK_MIN_W, Math.round(w / s));
       s = w / W;
       return { w: W, h: Math.max(MIN_H, Math.round(h / s)), scale: s, x: 0, y: 0 };

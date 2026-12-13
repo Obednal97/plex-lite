@@ -557,6 +557,10 @@
       p.bar.appendChild(w.tick);
     }
 
+    // a right-click on the picture reaches the video (the browser's menu: Picture in Picture), not the veil
+    var veil = el.querySelector('.player-veil');
+    if (veil) veil.style.pointerEvents = 'none';
+
     var stored = savedVolume();
     if (stored) {
       p.video.volume = stored.v;

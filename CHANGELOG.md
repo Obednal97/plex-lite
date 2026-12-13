@@ -64,6 +64,14 @@ releases are fixes only.
   In a TV's own browser the Magic Remote's cursor pages a row with the ‹ › arrows. Settings uses a
   tall window's full height. With reduced motion on, rows, focus and menus move at once. The TV app
   is unchanged.
+- **Web: the right layout for each device.** TV and console browsers (Fire TV, Google TV, Android
+  TV, Samsung, Hisense, Philips, Roku) keep the TV layout at any window size, so the remote works;
+  touch-first screens (a Surface in tablet mode, a Galaxy Tab Ultra) get the phone and tablet layout
+  at any width. On a touch laptop a tap works as a click: the mouse layout and the player's controls stay.
+- **Web keyboard and mouse:** Tab and Shift+Tab move between titles; the arrow keys scroll the phone
+  and tablet layout; a one-finger drag scrolls the laptop layout on a touch screen; a right-click on
+  the playing picture opens the browser's video menu (Picture in Picture).
+
 - **The focus shadow moves with the card.** Moving between titles, the shadow under the focused
   card slid over 447 ms while the card lifted over 326 ms, so it trailed behind and caught up. It now
   travels on the card's timing, and glides along on key repeat.
@@ -393,6 +401,13 @@ releases are fixes only.
   title when scrolled.
 - **Demo library: His Girl Friday plays again** (its film and trailer links had gone from Wikimedia
   Commons).
+- **Web:** from the tab bar the first wheel notch scrolls the page; Ctrl+wheel and trackpad pinch
+  zoom again; Size on this screen works on monitors 2560 px and wider; after resizing a window below
+  1100 px with a page open, Back brings up the phone and tablet layout; Samsung's Return key goes back.
+- **Phone and tablet:** Back from another tab goes to the start tab's top page (not a page left open
+  there), and Back at the top leaves the site at once instead of needing a second press; with a
+  mouse, rows show a thin scrollbar to move them sideways; a long-press no longer brings up iOS's
+  image menu.
 - **Live TV: a new tune waits for the one before it.** Changing channel during "Tuning…", or
   leaving and picking another channel, sent the new tune after at most 2.5 s (at once from a new
   player) while the old one, which takes 9 to 14 s on the server, still held the one tuner. Every
