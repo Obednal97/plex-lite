@@ -18,6 +18,9 @@ releases are fixes only.
 
 ### Changed
 
+- **The focus shadow moves with the card.** Moving between titles, the shadow under the focused
+  card slid over 447 ms while the card lifted over 326 ms, so it trailed behind and caught up. It now
+  travels on the card's timing, and glides along on key repeat.
 - **Seeking with Left/Right no longer waits for the stream.** On a stream the server converts
   (subtitles, DTS audio, a second audio track), presses made while the stream restarted for the
   last one were ignored, so going back a few times meant waiting after each press. Every press now

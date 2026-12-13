@@ -60,6 +60,9 @@ CSS transition (`css/motion.css`):
   stutter under key repeat. `ui.glide(el, owner)` adds a `.glide` class when the previous move was
   under 380 ms ago; `--glide: cubic-bezier(0.12, 0.5, 0.25, 1)` starts at speed, approximating the
   spring's carried velocity. Used by shelves, grids and the page stack.
+- **The focus shadow lands with the card.** The shared shadow under the focused card travels on
+  `--t-pop`, the card's own lift, so the two arrive together (on `--t-scroll` it trailed the card by
+  about 120 ms); on key repeat it glides (`ui.glide`), and to another row it lands at once.
 - **One travelling capsule.** `ui.Glider` puts a plate (selected) and a cap (focused) behind the tab
   bar and the sub-nav chips. Pills have no background of their own; the capsule moves on
   `transform` + `width` over `--t-cap`. Its first placement, and a cap that was hidden, are applied

@@ -178,7 +178,7 @@ body.fast * { transition-duration: 90ms !important; transition-timing-function: 
 .focus-shadow {
   position: absolute; left: 0; top: 0; z-index: 2; border-radius: 14px; opacity: 0; pointer-events: none;
   box-shadow: 0 16px 32px rgba(0, 0, 0, 0.45);
-  transition: transform var(--t-scroll) var(--ease), opacity var(--t-lift) var(--ease);
+  transition: transform var(--t-lift) var(--ease), opacity var(--t-lift) var(--ease); /* with the card's lift */
 }
 .focus-shadow.instant { transition: none; }
 

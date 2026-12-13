@@ -111,6 +111,7 @@
       parent.appendChild(el);
       requestAnimationFrame(function () { requestAnimationFrame(function () { el.classList.remove('instant'); }); });
     }
+    ui.glide(this.el, this);
     this.el.style.width = w + 'px';
     this.el.style.height = h + 'px';
     this.el.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0) scale(' + scale + ')';

@@ -20,7 +20,10 @@
 .shelf-track, .vstack, .grid-inner, .chip-track, .lg-track, .lg-ruler-track { transition: transform var(--t-scroll) var(--spring); }
 .shelf-track.glide, .vstack.glide, .grid-inner.glide { transition: transform 380ms var(--glide); }
 .card-inner { transition: transform var(--t-pop) var(--spring); }
-.focus-shadow { transition: transform var(--t-scroll) var(--spring), opacity 200ms var(--spring); }
+/* the shadow travels on the card's pop, so it lands as the card lifts (on key repeat it glides on) */
+.focus-shadow { transition: transform var(--t-pop) var(--spring), opacity 200ms var(--spring); }
+.focus-shadow.glide { transition: transform var(--t-pop) var(--glide), opacity 200ms var(--spring); }
+.focus-shadow.instant { transition: none; } /* moving to another row: lands at once */
 .card-meta { transition: opacity 200ms var(--spring), transform var(--t-pop) var(--spring); }
 .btn, .key, .row, .sheet-row { transition: transform var(--t-pop) var(--spring), background-color 160ms linear, color 160ms linear; }
 
