@@ -90,6 +90,29 @@ test('browser: TV browsing (Continue Watching refresh, Back to the top, Search, 
     assert.deepEqual(pointed, { tabs: false, area: 'content', rk: target.rk }, 'focus on the hovered card');
     await key(target.step > 0 ? 'ArrowRight' : 'ArrowLeft');
     assert.equal(await run(() => PL.app.top().mode.stack.current().current().ratingKey), target.next);
+    // the wheel goes on from the row on screen, not the one the pointer left the focus on, and the
+    // rows gliding under the still pointer don't take the focus
+    await key('ArrowDown');
+    await page.waitForTimeout(600); // the page's scroll
+    await run(() => PL.app.pointer.set(true));
+    const two = await run(() => {
+      const st = PL.app.top().mode.stack;
+      const laid = st.laidIndex();
+      for (let i = laid + 1; i < st.zones.length; i++) {
+        const row = st.zones[i];
+        const n = row.nodes && row.nodes[row.index];
+        const r = n && n.getBoundingClientRect();
+        if (r && r.top > 0 && r.top + 60 < innerHeight) return { i, x: r.left + r.width / 2, y: r.top + 40, laid };
+      }
+      return { laid };
+    });
+    assert.ok(two.i, 'a row below the focused one is on screen');
+    await page.mouse.move(two.x - 30, two.y - 30);
+    await page.mouse.move(two.x, two.y, { steps: 4 });
+    assert.equal(await run(() => PL.app.top().mode.stack.index), two.i, 'the pointer focused the row below');
+    await page.mouse.wheel(0, 100);
+    await page.waitForTimeout(600);
+    assert.deepEqual(await run(() => { const st = PL.app.top().mode.stack; return [st.laidIndex(), st.index]; }), [two.laid + 1, two.laid + 1], 'one notch, one row');
     await page.mouse.move(5, 5);
 
     // ---- Search: Back resets scrolled results; tabs and back; Backspace; a failed search ----

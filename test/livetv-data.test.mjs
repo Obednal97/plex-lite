@@ -43,7 +43,7 @@ function setup(opts = {}) {
             return ok({ Metadata: path.split('/metadata/')[1].split(',').map((k) => ({ ratingKey: k, Genre: [{ tag: 'Sport' }] })) });
           }
           return ok({});
-        }, path.includes('/metadata/') ? 60 : 30));
+        }, path.includes('/metadata/') ? 60 : path.includes('/lineups/') ? opts.lineupMs || 30 : 30));
       },
     },
   };
@@ -94,6 +94,12 @@ test('a failed guide request still leaves the lineup\'s channels to watch', asyn
   await assert.rejects(G.load(), /HTTP 500/);
   assert.equal(G.channels.length, CHANNELS);
   assert.ok(G.lineup && emitted > 0, 'the guide screen hears about the channels');
+});
+
+test('a guide request that fails before the lineup answers still waits for its channels', async () => {
+  const { G } = setup({ failGrid: true, lineupMs: 200 });
+  const seen = await G.load().then(() => 'loaded', (err) => err.message + ' with ' + G.channels.length + ' channels');
+  assert.equal(seen, 'HTTP 500 with ' + CHANNELS + ' channels');
 });
 
 test('the last channel watched is forgotten with the server', () => {

@@ -67,8 +67,9 @@
         }, function (err) { return { section: s, items: [], err: err }; });
       })).then(function (results) {
         if (!again || !alive) return render(results);
+        if (results.some(function (r) { return r.err; })) return; // a failed re-read keeps the page
         var found = results.filter(function (r) { return r.items.length; });
-        var same = !results.some(function (r) { return r.err; }) && found.length === Object.keys(shelves).length &&
+        var same = found.length === Object.keys(shelves).length &&
           found.every(function (r) { return shelves[r.section.key]; });
         if (!same) return render(results);
         found.forEach(function (r) { shelves[r.section.key].replaceItems(r.items, r.items.length); });

@@ -92,7 +92,13 @@ test('player: Up Next waits while paused or under a menu, and counts on once the
   E.at(p, 80);
   assert.equal(p.upnextNext.ratingKey, '12', 'the end card is up at the credits');
   p.togglePause(false);
-  await run(t, 15000);
+  await run(t, 1000);
+  let paints = 0;
+  const paint = p.paintCta;
+  p.paintCta = function () { paints++; return paint.apply(this, arguments); };
+  await run(t, 14000);
+  assert.equal(paints, 0, 'waiting: no repaint every 250 ms');
+  p.paintCta = paint;
   assert.equal(p.full.ratingKey, '11', 'paused: still on the first episode');
   assert.equal(p.ecCount.textContent, 'in 9');
   assert.equal(p.ecLine.style.transform, 'scaleX(0.9)', 'the line stops where the count is');
@@ -168,16 +174,57 @@ test('player: a stream that stops delivering fails after 20 s; OK tries again wh
   await run(t, 20500);
   assert.equal(p.state, 'error');
   assert.match(p.statusText.textContent, /OK to try again/);
+  p.video.currentTime = 0; // fail() tore the video down (the fake keeps its time)
+  const sent = E.calls.length;
   E.key(p, E.PL.KEY.ENTER);
   await run(t, 200);
   assert.deepEqual(E.decisions(), ['21@0', '21@45']);
+  assert.deepEqual(E.calls.slice(sent).filter((c) => c[1] === '/:/timeline').map((c) => c[2].time), [45000],
+    'the old session is reported stopped where it stopped, not at 0');
   assert.equal(p.state, 'loading');
-  // a stream that never starts fails too, and Back then saves where it was
-  await run(t, 20500);
+  // a stream that never starts fails too (after the longer start limit), and Back then saves where it was
+  await run(t, 45500);
   assert.equal(p.state, 'error');
   E.calls.length = 0;
   E.key(p, E.PL.KEY.BACK);
   assert.deepEqual(E.timelines(), ['stopped@45000']);
+});
+
+test('player: a slow start isn\'t a stall: it waits longer, and again while data arrives', async (t) => {
+  const E = stage(t);
+  const p = E.open('21');
+  await run(t, 30200);
+  assert.equal(p.state, 'loading', 'nothing after 30 s: still starting');
+  p.video.dispatch('progress');
+  await run(t, 40000);
+  assert.equal(p.state, 'loading', 'data came: the wait starts again');
+  await run(t, 5500);
+  assert.equal(p.state, 'error');
+  p.exit();
+});
+
+test('player: a track pick answered after the next episode began is dropped quietly', async (t) => {
+  const E = stage(t);
+  const p = E.open('11');
+  await run(t, 200);
+  E.playing(p, 10);
+  let answer;
+  const plain = E.handler;
+  E.handler = (m, path, q) => (m === 'PUT' ? new Promise((r) => { answer = r; }) : plain(m, path, q));
+  p.openMenu('audio');
+  p.menu.rows.find((r) => r.label === 'jpn').run();
+  E.handler = () => new Promise(() => {}); // the next episode is still loading
+  const errors = [];
+  const onErr = (e) => errors.push(e);
+  process.on('unhandledRejection', onErr);
+  p.playNext(true);
+  answer({});
+  await run(t, 200);
+  process.off('unhandledRejection', onErr);
+  assert.deepEqual(errors.map(String), []);
+  assert.equal(p.item.ratingKey, '12');
+  assert.equal(p.full, null);
+  p.exit();
 });
 
 test('player: subtitles and audio picked in one episode carry on to the next', async (t) => {
@@ -315,9 +362,15 @@ test('live player: a channel that stops sending is tuned again once, then fails'
   await run(t, 20500);
   assert.deepEqual(E.tunes(), ['c1', 'c1']);
   assert.equal(p.state, 'loading');
-  await run(t, 20500); // the new stream never starts
+  await run(t, 45500); // the new stream never starts
   assert.equal(p.state, 'error');
   assert.deepEqual(E.tunes(), ['c1', 'c1']);
+  // another channel gets its own retune
+  p.tuneChannel(chans[1], 0);
+  await run(t, 200);
+  await run(t, 45500);
+  assert.deepEqual(E.tunes(), ['c1', 'c1', 'c2', 'c2']);
+  assert.equal(p.state, 'loading');
   p.exit();
 });
 

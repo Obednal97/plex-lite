@@ -366,6 +366,7 @@
     build();
     return {
       root: true,
+      vertical: true, // a list: the web's Tab steps Down (web/web.js)
       el: el,
       show: function () { PL.app.backdrop.set(null, 'none'); build(); },
       focusFromTabs: function () { area = 'panel'; paint(); },

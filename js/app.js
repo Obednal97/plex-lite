@@ -564,6 +564,7 @@
       document.body.classList.toggle('pointer', on);
     },
     init: function () {
+      document.addEventListener('mousemove', PL.ui.pointerMoved, true);
       // webOS tells us when the cursor appears/disappears; mousemove covers desktops
       document.addEventListener('cursorStateChange', function (e) {
         pointer.set(!!(e.detail && e.detail.visibility));
@@ -601,9 +602,11 @@
         var code = horizontal ? (sum.x > 0 ? PL.KEY.RIGHT : PL.KEY.LEFT) : (sum.y > 0 ? PL.KEY.DOWN : PL.KEY.UP);
         sum.x = sum.y = 0;
         var step = { keyCode: code, target: document.body, preventDefault: function () {} };
+        if (!horizontal) PL.ui.dropHold();
         // the web: from the tab bar a notch down goes on until the page moves (the tab bar, a chip row
-        // and the first row under the hero scroll nothing), at most 3 steps
-        if (PL.isWeb && code === PL.KEY.DOWN && app.tabsFocused) {
+        // and the first row under the hero scroll nothing), at most 3 steps; only on a library tab,
+        // the one whose page scrolls by rows and grids (scrolled)
+        if (PL.isWeb && code === PL.KEY.DOWN && app.tabsFocused && app.top() && app.top().section) {
           var was = scrolled();
           for (var n = 0; n < 3 && scrolled() === was; n++) handleKey(step);
           return;

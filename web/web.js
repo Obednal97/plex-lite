@@ -212,8 +212,10 @@
     if (code === 10009) return K.BACK; // Samsung Tizen's Return
     if (e.ctrlKey || e.metaKey || e.altKey || typingIn(e)) return code;
     if (screenTypes() && ((code >= 65 && code <= 90) || code === 32 || code === 188 || code === 190)) return code;
-    // Tab and Shift+Tab move the focus along, as Right and Left do (not in the player: they seek there)
-    if (code === 9 && !(PL.app.top() && PL.app.top().video)) return e.shiftKey ? K.LEFT : K.RIGHT;
+    // Tab and Shift+Tab move the focus along, as Right and Left do, or Down and Up in a list (Settings,
+    // a menu); not in the player, where they seek
+    var top = PL.app.top();
+    if (code === 9 && !(top && top.video)) return top && top.vertical ? (e.shiftKey ? K.UP : K.DOWN) : (e.shiftKey ? K.LEFT : K.RIGHT);
     return MAP[code] || code;
   };
 
@@ -310,6 +312,7 @@
   var DRAG_PX = 120;
   var drag = null;
   document.addEventListener('pointerdown', function (e) {
+    if (!e.isPrimary) return (drag = null); // a second finger: a pinch
     var T = PL.touch;
     var top = PL.app.top();
     drag = e.pointerType === 'touch' && e.isPrimary && !(T && T.visible) && !(top && top.video)

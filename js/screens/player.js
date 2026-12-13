@@ -18,6 +18,7 @@
   var HOLD_GAP_MS = 600;   // key-downs closer than this without a key-up count as a held key
   var TIMELINE_MS = 10000;
   var STALL_MS = 20000;    // a stream that delivers nothing for this long has stopped (watchStall)
+  var START_MS = 45000;    // ...or, while it starts, has nothing to play (a slow conversion or tune)
   var CARD_STEP = 352;     // 320 px card + 32 px gap
   var ROW_VISIBLE = 5;
   var CAST_GEO = { w: 160, h: 160 }; // round people cards, as on the details page but smaller
@@ -552,7 +553,10 @@
       self.checkMarkers();
       self.paintCtaLine();
     });
-    on('progress', function () { if (!self.osdHidden) self.paintBar(); });
+    on('progress', function () {
+      if (self.state === 'loading') self.watchStall(); // data is coming: a slow start, not a stall
+      if (!self.osdHidden) self.paintBar();
+    });
     on('ended', function () { self.onEnded(); });
     on('error', function () { self.onVideoError(); });
   };
@@ -1064,7 +1068,7 @@
   // A Subtitles / Audio pick carries on to the next episodes of this show (begin(), L.carryTracks).
   Player.prototype.keepTrack = function (choice) {
     var f = this.full;
-    if (f.type !== 'episode') return;
+    if (!f || f.type !== 'episode') return; // the next episode began meanwhile
     var t = this.tracks && this.tracks.show === f.grandparentRatingKey ? this.tracks : { show: f.grandparentRatingKey };
     var id = choice.audioStreamID != null ? choice.audioStreamID : choice.subtitleStreamID;
     var s = streamsOf(f, this.mediaIndex).filter(function (x) { return x.id === id; })[0];
@@ -1765,7 +1769,7 @@
     // A restart (seek, track change) gets a new session id, so the old one is reported stopped
     // where it was (Plex would list it as playing for minutes; seen on the TV too).
     if (!this.live && this.session && this.full && this.lastReported && this.lastReported !== 'stopped') {
-      this.report(true, 'stopped', this.position());
+      this.report(true, 'stopped', this.intendedPosition()); // after fail() the video is gone
     }
     this.rebased = false;
     clearTimeout(this.stallTimer);
@@ -1845,9 +1849,9 @@
     this.start(this.intendedPosition() * 1000);
   };
 
-  // A stream that never starts, or stops delivering: STALL_MS on, a channel is tuned again (once
-  // until it plays) and a video fails (OK tries again). 'playing' disarms it; a video that moved on
-  // meanwhile (no 'playing' after its stall) is fine.
+  // A stream that never starts (START_MS, re-armed while data arrives), or stops delivering (STALL_MS):
+  // a channel is tuned again (once per tune the viewer started) and a video fails (OK tries again).
+  // 'playing' disarms it; a video that moved on meanwhile (no 'playing' after its stall) is fine.
   Player.prototype.watchStall = function () {
     var self = this;
     var at = this.video.currentTime;
@@ -1856,12 +1860,12 @@
       if (self.state !== 'loading' && !(self.state === 'playing' && Math.abs(self.video.currentTime - at) < 1)) return;
       PL.warn('stream stalled', self.state);
       if (self.live && !self.retuned) {
-        self.retuned = true;
         self.tune(self.live.channel);
+        self.retuned = true;
       } else {
         self.fail(new Error(self.live ? 'The channel stopped' : 'The stream stopped. Check the connection to the Plex server.'));
       }
-    }, STALL_MS);
+    }, this.state === 'loading' ? START_MS : STALL_MS);
   };
 
   // Why the server converts this stream, for the Info tab.
@@ -2108,6 +2112,7 @@
     if (this.state === 'stopped') return;
     clearTimeout(this.channelTimer);
     clearTimeout(this.stallTimer);
+    this.retuned = false; // each tune gets its one retune (watchStall)
     // during a CH+/CH− run live.channel already shows the target: what plays is pendingFrom
     var playing = this.pendingFrom || this.live.channel;
     this.pendingFrom = null;
@@ -2739,6 +2744,10 @@
       // scrubbing, loading, or under a menu or tab (CSS hides it there) it waits
       var hold = self.state !== 'ended' && (self.state !== 'playing' || !!self.scrubState ||
         self.el.classList.contains('menu-open') || self.el.classList.contains('tab-open'));
+      if (hold && held) { // still waiting: nothing to repaint
+        self.upnextTimer = setTimeout(tick, 250);
+        return;
+      }
       self.ecCount.textContent = 'in ' + left;
       self.ecGlider.invalidate();
       self.paintCta();

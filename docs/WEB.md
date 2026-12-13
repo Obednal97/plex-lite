@@ -347,8 +347,8 @@ input used:
 - **Screen readers:** cards, tabs, chips and buttons are named buttons, and one polite live region
   reads out what the keys move to. **Reduced motion** makes the stage's transitions instant.
 
-Tab and Shift+Tab step Right and Left when nothing is being typed (not in the player, where Right
-seeks); a Samsung remote's Return is Back; right-click on the video gives the browser's own menu
+Tab and Shift+Tab step Right and Left when nothing is being typed (Down and Up in Settings and menus;
+not in the player, where Right seeks); a Samsung remote's Return is Back; right-click on the video gives the browser's own menu
 (Picture in Picture).
 
 Arrow keys, Enter or Tab bring the TV's focus plate back and hide all of this (`data-nav="keys"`);

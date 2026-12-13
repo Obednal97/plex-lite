@@ -100,6 +100,9 @@
     return !!(top && top.longPress && !list.opts.onLongPress && PLAYABLE[item.type]);
   }
 
+  var lastPointer = '';
+  document.addEventListener('pointerdown', function (e) { lastPointer = e.pointerType; }, true);
+
   // Only the standard Plex cards: custom ones (channels, extras, plugin rows, people) keep their own.
   function decorate(card, list, item) {
     if (card.webActs || list.opts.makeCard || !item.ratingKey || !PLAYABLE[item.type]) return;
@@ -111,6 +114,7 @@
     play.setAttribute('aria-label', 'Play');
     play.appendChild(web.glyph(G.play, 30));
     play.addEventListener('click', function (e) {
+      if (lastPointer === 'touch') return; // a tap on a touch laptop opens the card, as before (no hover)
       e.stopPropagation();
       var it = list.items[card.webIndex];
       if (it) playItem(it);

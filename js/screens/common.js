@@ -232,6 +232,7 @@
     return {
       el: el,
       overlay: true,
+      vertical: true,
       update: function (secs) {
         var was = rows[index] && rows[index].row;
         fill(secs);

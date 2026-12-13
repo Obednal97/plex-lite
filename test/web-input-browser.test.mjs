@@ -108,7 +108,7 @@ test('browser: the web build on each kind of device', { skip: !RUN && 'set PLEXL
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       await page.waitForTimeout(400);
     };
-    return { ctx, page, ev, drag };
+    return { ctx, page, ev, drag, cdp };
   };
   const scrolled = (ev) => ev(() => [...PL.app.top().el.querySelectorAll('.vstack, .grid-inner')].map((n) => n.style.transform).join('|'));
   const focused = (ev) => ev(() => { const n = document.querySelector('#app .card.focused'); return n ? n.textContent : null; });
@@ -141,6 +141,24 @@ test('browser: the web build on each kind of device', { skip: !RUN && 'set PLEXL
       await page.keyboard.press('Tab');
       await page.waitForTimeout(300);
       assert.notEqual(await focused(ev), card, 'Tab moves the focus along');
+      // Settings: a notch down from the tab bar is one step (one back up returns), and Tab steps down the list
+      await ev(() => PL.app.selectTab(PL.app.tabs.tabs.findIndex((t) => t.id === 'settings')));
+      await page.waitForTimeout(400);
+      await page.keyboard.press('ArrowUp');
+      await page.waitForTimeout(300);
+      assert.equal(await ev(() => PL.app.tabsFocused), true);
+      await page.mouse.wheel(0, 100);
+      await page.waitForTimeout(450);
+      await page.mouse.wheel(0, -100);
+      await page.waitForTimeout(450);
+      assert.equal(await ev(() => PL.app.tabsFocused), true, 'one notch down from the tab bar is one step');
+      await page.keyboard.press('ArrowDown');
+      await page.waitForTimeout(300);
+      const row = () => ev(() => { const n = document.querySelector('.settings .focused'); return n && n.textContent; });
+      const first = await row();
+      await page.keyboard.press('Tab');
+      await page.waitForTimeout(300);
+      assert.notEqual(await row(), first, 'Tab steps down Settings');
       await firstFilm(ev, 'details');
       await page.waitForTimeout(500);
       await ev(() => document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 10009, bubbles: true })));
@@ -159,12 +177,31 @@ test('browser: the web build on each kind of device', { skip: !RUN && 'set PLEXL
     }
     // ---- touch laptop: a mouse and keyboard first, touch too
     {
-      const { ctx, ev, drag } = await open({ viewport: { width: 1920, height: 1080 } });
+      const { ctx, page, ev, drag, cdp } = await open({ viewport: { width: 1920, height: 1080 } });
       const before = await scrolled(ev);
       await drag(900, 800, 0, -400);
       assert.notEqual(await scrolled(ev), before, 'a drag up scrolls the stage');
       assert.equal(await ev(() => PL.app.stack.length), 1, 'a drag opens nothing');
       assert.deepEqual(await ev(() => [PL.input.mode(), PL.touch.engaged]), ['pointer', false], 'a touch on the stage keeps the mouse layout');
+      // a tap on a card opens it, the second time too (the card it left hovered doesn't play)
+      const tap = async () => {
+        const at = await ev(() => {
+          // a poster (Continue Watching's landscape cards play when chosen)
+          const r = [...document.querySelectorAll('#app .shelf-poster .card')].map((n) => n.getBoundingClientRect())
+            .find((b) => b.x > 0 && b.y > 0 && b.right < innerWidth && b.bottom < innerHeight);
+          return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+        });
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await page.waitForTimeout(700);
+        return ev(() => PL.app.top().video ? 'player' : PL.app.stack.length);
+      };
+      await ev(() => { PL.app.selectTab(PL.app.startTab()); });
+      await page.waitForTimeout(800);
+      assert.equal(await tap(), 2, 'a tap opens the title');
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(700);
+      assert.equal(await tap(), 2, 'a second tap on the same card opens it too');
       await ctx.close();
     }
     // ---- touch-first, wider than 1400 (a Surface in tablet mode): the layer
@@ -203,6 +240,13 @@ test('browser: the web build on each kind of device', { skip: !RUN && 'set PLEXL
       await page.keyboard.press('Escape');
       await page.waitForTimeout(800);
       assert.deepEqual(await ev(() => [PL.touch.engaged, PL.touch.visible]), [true, true]);
+      // the keys reach a player over the layer
+      await firstFilm(ev, 'player');
+      await page.waitForFunction(() => PL.app.top().video, null, { timeout: 10000 });
+      await ev(() => { const p = PL.app.top(); const k = p.key; p.keysSeen = []; p.key = function (c) { p.keysSeen.push(c); return k.apply(this, arguments); }; });
+      await page.keyboard.press('ArrowRight');
+      await page.waitForTimeout(200);
+      assert.ok((await ev(() => PL.app.top().keysSeen)).includes(39), 'Right reaches the player');
       await ctx.close();
     }
     // ---- phone: Back from another tab's top, then Back at the start tab's top

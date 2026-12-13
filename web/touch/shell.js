@@ -469,10 +469,10 @@
   // ---- Stage key handling while the layer shows --------------------------------------------------------------
 
   // Enter on a focused control clicks it (the stage's key handler doesn't prevent that). The arrows
-  // and Tab are the browser's here (scroll the page, move between controls): the stage's handler
+  // and Tab are the browser's here (not under a stage screen: the player) (scroll the page, move between controls): the stage's handler
   // (js/app.js, web/web.js) never sees them.
   window.addEventListener('keydown', (e) => {
-    if (T.visible && (e.keyCode === 9 || (e.keyCode >= 37 && e.keyCode <= 40))) e.stopImmediatePropagation();
+    if (T.visible && !T.covered && (e.keyCode === 9 || (e.keyCode >= 37 && e.keyCode <= 40))) e.stopImmediatePropagation();
   }, true);
   T.startId = null;
   const prevStart = app.startTab;

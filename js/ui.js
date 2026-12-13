@@ -229,8 +229,9 @@
   // While the pointer is in use (body.pointer), the card under it takes its list's focus, so the
   // arrow keys carry on from there, but the list doesn't move under the pointer: `held.laid` is the
   // index the list stays laid out for until a key moves the focus. Only a real move counts: content
-  // moving under a still pointer (a wheel step) sends mouseover too, at the same place.
+  // moving under a still pointer (a wheel step) sends mouseover too, where the last move left it.
   var pointerAt = '';
+  ui.pointerMoved = function (e) { pointerAt = e.clientX + ',' + e.clientY; }; // every mousemove (js/app.js)
   function pointing(e) {
     if (!document.body.classList.contains('pointer')) return false;
     var at = e.clientX + ',' + e.clientY;
@@ -244,10 +245,28 @@
     return h && h.index === list.index ? h.laid : list.index;
   }
 
+  var lastHold = null; // the page (a stack or grid) the pointer last moved the focus in
   function hold(list, i, at) {
     list.held = { index: i, laid: at != null ? at : laid(list) };
     list.index = i;
+    if (!(list instanceof Shelf)) lastHold = list;
   }
+
+  // A wheel step goes on from the row on screen, not from where the pointer left the focus.
+  ui.dropHold = function () {
+    var list = lastHold;
+    var h = list && list.held;
+    lastHold = null;
+    if (!h || h.index !== list.index || h.laid === list.index) return;
+    if (list.moveTo && list.active) return list.moveTo(h.laid);
+    list.held = null;
+    list.index = h.laid;
+    if (list.layout) list.layout();
+    else {
+      list.render();
+      if (list.focused) list.notify();
+    }
+  };
 
   // a card can stay when it shows the same title with the same watch state
   function sameCard(a, b) {
@@ -980,7 +999,11 @@
     var K = PL.KEY;
     var z = this.zones[this.index];
     if (z && z.key(code)) return true;
-    if (code === K.DOWN) return this.moveTo(this.nextFocusable(this.index + 1, 1));
+    // (on the last row, left out of view by the pointer, Down brings it into view)
+    if (code === K.DOWN) {
+      var next = this.nextFocusable(this.index + 1, 1);
+      return this.moveTo(next < 0 && this.held ? this.index : next);
+    }
     if (code === K.UP) return this.moveTo(this.nextFocusable(this.index - 1, -1));
     return false;
   };

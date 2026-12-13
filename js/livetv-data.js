@@ -200,6 +200,8 @@
       var lineup = lineupOnce(src).then(function (list) { if (gen === G.gen) useLineup(list); });
       return Promise.all([lineup, G.ensure(now(), now() + 3600)]).then(function () {
         return gen === G.gen ? G : null;
+      }, function (err) {
+        return lineup.then(function () { throw err; }); // a guide that fails first waits for the channels
       });
     });
   };

@@ -192,7 +192,7 @@ releases are fixes only.
   or Search goes to the top first (a grid keeps its column), then to the tab bar. A show's quick
   actions (hold OK) start its next episode ("Play S1 · E3"). With the Magic Remote the focus follows
   the pointer, so the arrows carry on from the card under it, and choosing a card cut off at the
-  screen's edge pages its row.
+  screen's edge pages its row. The wheel still scrolls one row from the row on screen.
 - **Phones and tablets (UX review 2026-12-13).** Tapping a library tab again keeps Library or
   Collections and only scrolls to the top. The Live TV guide starts at the half hour at least 20
   minutes back, so what is on now is readable. Settings no longer shows Surprise Me's Autoplay
@@ -348,8 +348,9 @@ releases are fixes only.
   episode icon and the Next key now agree.
 - **"Skip credits automatically" no longer closes a film or a show's last episode** in its credits;
   it only moves on to a next episode.
-- **A stream that stops (or never starts) no longer spins forever**: after 20 s a channel is tuned
-  again once, a video shows an error. OK on a player error tries again where it stopped.
+- **A stream that stops (or never starts) no longer spins forever**: after 20 s (45 s without data
+  while starting, so a slow server conversion isn't cut off) a channel is tuned again once, a video
+  shows an error. OK on a player error tries again where it stopped.
 - **A long binge no longer ends after about 20 episodes** (the play queue is fetched again).
 - **CH+/CH- with one channel** (one favourite) no longer retunes the channel you are watching.
 - **Fast-forward or rewind with the Subtitles menu open** closes the menu instead of leaving it stuck.

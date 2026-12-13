@@ -674,7 +674,7 @@
   };
 
   SearchScreen.prototype.focusedItem = function (item) {
-    if (item && this.visible) this.ambient(item);
+    if (item && this.visible && this.area !== 'keys') this.ambient(item); // (focusKeys' trip to the top row: no)
   };
 
   SearchScreen.prototype.open = function (item) {

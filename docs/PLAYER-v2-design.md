@@ -109,8 +109,9 @@ for the same show).
 goes out at its full length (no resume point left at the credits), with a scrobble: the server doesn't mark an item
 watched from that report alone (checked on PMS 1.43). Leaving, Skip Credits, the Next episode icon and the media Next key all follow this one rule.
 
-**Errors:** a stream that never starts, or stops delivering, for 20 s fails with a message (a Live TV channel is
-tuned again once first). OK on the error tries again where it stopped; Back leaves and saves that point.
+**Errors:** a stream that stops delivering for 20 s, or that gets no data for 45 s while starting (a slow server
+conversion keeps it waiting while data arrives), fails with a message (a Live TV channel is tuned again once first,
+once per tune). OK on the error tries again where it stopped; Back leaves and saves that point.
 A binge that reaches the end of the play queue's window (the server sends about 20 items) asks for a new one.
 
 ## Remote
