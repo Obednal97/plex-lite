@@ -2605,7 +2605,7 @@
 
   Player.prototype.finishCredits = function () {
     this.playback('ended');
-    this.report(true, 'stopped', this.durationSec()); // done (stop() then has nothing to add)
+    this.reportDone(); // (stop() then has nothing to add)
     this.exit();
   };
 
@@ -2658,13 +2658,27 @@
 
   // ---- Ending, errors, next episode -----------------------------------------------------------
 
-  // Watched: past 90%, or into the end credits a marker gives. Its last report then goes out at the
-  // full length, which marks it watched on the server: no separate scrobble (it counted the play
-  // twice) and no resume point left at the credits.
+  // Watched: past 90%, or into the end credits a marker gives (reportDone).
   Player.prototype.isDone = function (pos) {
     var dur = this.durationSec();
     var m = this.markers;
     return !this.live && !!this.full && dur > 0 && (pos / dur >= 0.9 || !!(m && m.creditsFromMarker && pos >= m.creditsStart));
+  };
+
+  // A finished title's last report goes out at the full length (no resume point at the credits). The
+  // server counts the play from it only sometimes (not when the next item's report follows at once,
+  // nor after every short session; seen on the TV), and an extra scrobble counted it twice when it
+  // did: so a moment later the title is marked watched unless its play count has moved.
+  Player.prototype.reportDone = function () {
+    this.report(true, 'stopped', this.durationSec());
+    var f = this.full;
+    if (!f) return;
+    setTimeout(function () {
+      PL.plex.get('/library/metadata/' + f.ratingKey).then(function (mc) {
+        var m = mc && mc.Metadata && mc.Metadata[0];
+        if (m && (m.viewCount || 0) <= (f.viewCount || 0)) return PL.plex.setWatched(f.ratingKey, true);
+      }).catch(function () {});
+    }, 1500);
   };
 
   Player.prototype.nextItem = function () {
@@ -2677,9 +2691,8 @@
       this.fail(new Error('The channel stopped'));
       return;
     }
-    var dur = this.durationSec();
     this.playback('ended');
-    this.report(true, 'stopped', dur);
+    this.reportDone();
     this.stopTranscode();
     clearInterval(this.timelineTimer);
     this.state = 'ended';
@@ -2801,10 +2814,8 @@
       this.playback(done ? 'ended' : 'stopped');
       this.gen++;
       clearInterval(this.timelineTimer);
-      this.report(true, 'stopped', done ? this.durationSec() : pos);
-      // the next item's report follows at once, and the server then doesn't count this one: mark it
-      // here (leaving needs nothing more: its last report counts, isDone)
-      if (done && this.full) PL.plex.setWatched(this.full.ratingKey, true).catch(function () {});
+      if (done) this.reportDone();
+      else this.report(true, 'stopped', pos);
       this.teardownVideo();
       this.stopTranscode();
       PL.log(manual === true ? 'next episode (button) at' : 'next episode from credits at', Math.round(pos) + 's');
@@ -2923,7 +2934,8 @@
     this.showSubText('');
     this.hideUpNext();
     this.hidePill();
-    if (wasPlaying) this.report(true, 'stopped', this.isDone(pos) ? this.durationSec() : pos);
+    if (wasPlaying && this.isDone(pos)) this.reportDone();
+    else if (wasPlaying) this.report(true, 'stopped', pos);
     this.state = 'stopped';
     this.teardownVideo();
     this.stopTranscode();

@@ -127,39 +127,50 @@ test('player: Up Next starts the next episode from its own resume point (D5)', a
   p.exit();
 });
 
-test('player: leaving in the end credits marks it watched with one report at the full length', async (t) => {
+test('player: a finished title: one report at the full length, then a scrobble only if the server didn\'t count it', async (t) => {
   const E = stage(t);
+  const scrobbles = () => E.calls.filter((c) => c[1] === '/:/scrobble').map((c) => c[2].key);
   const p = E.open('21');
   await run(t, 200);
   E.playing(p, 82); // 82 %: in the marked credits, under 90 %
   E.calls.length = 0;
   p.exit();
-  assert.deepEqual(E.timelines(), ['stopped@100000']);
-  assert.ok(!E.calls.some((c) => c[1] === '/:/scrobble'), 'no separate scrobble');
+  assert.deepEqual(E.timelines(), ['stopped@100000'], 'no resume point at the credits');
+  assert.deepEqual(scrobbles(), [], 'not at once: the server may count it from the report');
+  await run(t, 2000);
+  assert.deepEqual(scrobbles(), ['21'], 'its play count didn\'t move: marked watched');
 
-  // Skip Credits on the film: the same single report, not a scrobble and then a resume point
-  const E2 = E;
-  const q = E2.open('21');
+  // Skip Credits on the film, the server counting it this time: no scrobble (no second count)
+  const q = E.open('21');
   await run(t, 200);
-  E2.playing(q, 79);
-  E2.at(q, 80);
-  E2.calls.length = 0;
+  E.playing(q, 79);
+  E.at(q, 80);
+  E.calls.length = 0;
+  const handler = E.handler;
+  E.handler = (m, path, params) => handler(m, path, params).then((r) => {
+    if (path === '/library/metadata/21') r.Metadata[0].viewCount = (r.Metadata[0].viewCount || 0) + 1;
+    return r;
+  });
   assert.equal(q.pressCta(), true);
-  assert.deepEqual(E2.timelines(), ['stopped@100000']);
-  assert.ok(!E2.calls.some((c) => c[1] === '/:/scrobble'));
+  assert.deepEqual(E.timelines(), ['stopped@100000']);
   assert.equal(q.state, 'stopped');
+  await run(t, 2000);
+  assert.deepEqual(scrobbles(), []);
+  E.handler = handler;
 
-  // the Next episode icon in the credits: the same report, and a scrobble, since the next item's
-  // report follows at once and the server then doesn't count this one (seen on the TV)
+  // the Next episode icon in the credits: the same (the next item's report follows at once, and the
+  // server then doesn't count this one: seen on the TV)
   const r = E.open('11');
   await run(t, 200);
   E.playing(r, 82);
   E.calls.length = 0;
   r.playNext(true);
   assert.deepEqual(E.timelines(), ['stopped@100000']);
-  assert.deepEqual(E.calls.filter((c) => c[1] === '/:/scrobble').map((c) => c[2].key), ['11']);
+  await run(t, 2000);
+  assert.deepEqual(scrobbles(), ['11']);
   r.exit();
 });
+
 
 test('player: a stream that stops delivering fails after 20 s; OK tries again where it was', async (t) => {
   const E = stage(t);
