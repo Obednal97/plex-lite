@@ -416,29 +416,26 @@
       T.sheet({ title: 'Audio & subtitles', sub: P.itemTitle(f) || '', sections, cls: 't-det-tracks' });
     }
 
-    // A shuffled play queue of the whole show (as on the TV): the player gets the queue.
+    // A shuffled play queue of the whole show (as on the TV): the player opens in the tap (iOS) and
+    // gets the queue when it comes.
     function shuffle() {
       const f = st.full;
-      if (st.shuffling) return;
-      st.shuffling = true;
-      PL.plex.request('POST', '/playQueues', {
-        type: 'video', uri: 'server://' + PL.plex.server.machineId + '/com.plexapp.plugins.library/library/metadata/' + f.ratingKey,
-        shuffle: 1, continuous: 0, own: 1,
-      }).then((mc) => {
-        const items = (mc && mc.Metadata) || [];
-        if (!items.length) throw new Error('Nothing to shuffle');
-        if (!(mc.playQueueTotalCount > items.length)) return mc;
-        return PL.plex.get('/playQueues/' + mc.playQueueID, { window: 200, center: mc.playQueueSelectedItemID, own: 1 })
-          .then((all) => (all && all.Metadata && all.Metadata.length ? all : mc), () => mc);
-      }).then((mc) => {
-        st.shuffling = false;
-        if (!st.alive || T.top() !== page) return;
-        let index = 0;
-        mc.Metadata.forEach((it, i) => { if (it.playQueueItemID === mc.playQueueSelectedItemID) index = i; });
-        play(mc.Metadata[index], 0, { items: mc.Metadata, index, id: mc.playQueueID });
-      }).catch((err) => {
-        st.shuffling = false;
-        if (st.alive) T.toast(PL.errorMessage(err));
+      st.played = true;
+      T.play(f, {
+        pending: PL.plex.request('POST', '/playQueues', {
+          type: 'video', uri: 'server://' + PL.plex.server.machineId + '/com.plexapp.plugins.library/library/metadata/' + f.ratingKey,
+          shuffle: 1, continuous: 0, own: 1,
+        }).then((mc) => {
+          const items = (mc && mc.Metadata) || [];
+          if (!items.length) throw new Error('Nothing to shuffle');
+          if (!(mc.playQueueTotalCount > items.length)) return mc;
+          return PL.plex.get('/playQueues/' + mc.playQueueID, { window: 200, center: mc.playQueueSelectedItemID, own: 1 })
+            .then((all) => (all && all.Metadata && all.Metadata.length ? all : mc), () => mc);
+        }).then((mc) => {
+          let index = 0;
+          mc.Metadata.forEach((it, i) => { if (it.playQueueItemID === mc.playQueueSelectedItemID) index = i; });
+          return { item: mc.Metadata[index], queue: { items: mc.Metadata, index, id: mc.playQueueID } };
+        }),
       });
     }
 
@@ -637,7 +634,9 @@
         kids.push(sumBox);
       }
       main.replaceChildren(...kids);
-      bar.querySelector('.t-backbar-title').textContent = barTitle(st.type === 'season' ? Object.assign({}, sub || item, { parentTitle: f.title }) : f);
+      // (a page opened from an item without a title has no title in its bar)
+      const barText = bar.querySelector('.t-backbar-title');
+      if (barText) barText.textContent = barTitle(st.type === 'season' ? Object.assign({}, sub || item, { parentTitle: f.title }) : f);
       const parts = [];
       st.epSection = null;
       if ((st.type === 'show' || st.type === 'season') && st.seasons && st.seasons.length) {
@@ -749,10 +748,10 @@
       load();
     }
 
-    // ---- The Back bar turns solid once the art has scrolled away ---------------------------------------------
+    // ---- The Back bar turns solid once the title block reaches it (never Back over the title) -----------------
 
     const onScroll = () => {
-      const solid = hero.getBoundingClientRect().bottom < 120;
+      const solid = body.getBoundingClientRect().top < bar.getBoundingClientRect().bottom;
       if (solid !== bar.classList.contains('t-solid')) bar.classList.toggle('t-solid', solid);
     };
     const onResize = PL.debounce(() => { if (st.summary) st.summary.measure(); onScroll(); }, 150);
