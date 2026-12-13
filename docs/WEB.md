@@ -149,8 +149,9 @@ The web build works out how it is being driven and shows the controls and hints 
 | `pointer` | A mouse or trackpad (`(hover: hover) and (pointer: fine)`) | Hover instead of the focus plate; hints as keyboard keys (Enter, Esc). |
 | `touch` | A touch screen (`(hover: none) and (pointer: coarse)`) | No focus plate and no key hints. |
 
-**Starting mode.** A TV or console user agent (webOS, Tizen, HbbTV, Fire TV, PlayStation...) is
-`remote`. Otherwise the media queries above pick `touch` or `pointer`, and anything else is `remote`:
+**Starting mode.** A TV or console user agent (webOS, Tizen, HbbTV, Fire TV, Android TV, Google TV,
+Chromecast, VIDAA, NETTV, Roku, Opera TV, PlayStation...) is `remote`, and keeps the TV layout at any
+window width unless Controls is pinned to Touch. Otherwise the media queries above pick `touch` or `pointer`, and anything else is `remote`:
 when unsure, remote, because the focus plate always works, and the first touch or mouse move
 switches over anyway. The TV app never loads this file: it is always `remote` and sets nothing on
 `<html>`.
@@ -339,6 +340,17 @@ input used:
 - **Details buttons** name what they do in a tooltip from their hint ("Shuffle all episodes" under
   Shuffle, "Play from the beginning" under From start).
 
+- **Quick actions open beside the pointer** (right-click or long press), flipped left when there is
+  no room; hold OK from the keys still opens them top right.
+- **A TV's own browser** (Magic Remote cursor) also gets the ‹ › row arrows, and the focus follows the
+  card under the cursor, so the arrows carry on from it.
+- **Screen readers:** cards, tabs, chips and buttons are named buttons, and one polite live region
+  reads out what the keys move to. **Reduced motion** makes the stage's transitions instant.
+
+Tab and Shift+Tab step Right and Left when nothing is being typed (Down and Up in Settings and menus;
+not in the player, where Right seeks); a Samsung remote's Return is Back; right-click on the video gives the browser's own menu
+(Picture in Picture).
+
 Arrow keys, Enter or Tab bring the TV's focus plate back and hide all of this (`data-nav="keys"`);
 the next mouse move brings it back. In remote mode (Settings → Controls, TV browsers) and touch mode
 none of it appears, and the TV app never loads these files. The hooks wrap `PL.ui.Shelf`,
@@ -355,10 +367,12 @@ the TV never loads it and the 1920x1080 screens are not reflowed. It reuses the 
 data code (`js/plex.js`, `js/ui.js`'s item helpers, `PL.liveGuide`, `PL.plugins`, `PL.az`...).
 
 **When it takes over.** Windows under 1100 px wide (phones, portrait tablets, a narrow browser
-window), and touch-first devices up to 1400 px (an iPad in landscape: the TV layout doesn't scroll
-by touch). Wider windows and Settings → Controls → Remote keep the TV stage. It is decided again when
-the window changes size or the Controls setting changes, but never while a stage screen (the
-player) is open. Sign-in and the first-run screens stay as they are.
+window) that aren't a TV or console browser, and touch-first devices at any width (an iPad in
+landscape, a Surface in tablet mode: the TV layout doesn't scroll by touch). Wider windows and
+Settings → Controls → Remote keep the TV stage. It is decided again when the window changes size or
+the Controls setting changes; a size change while a stage screen (the player) is open is applied
+when that screen closes. On the laptop layout a touch counts as a click (the mouse layout stays),
+and a one-finger drag steps the rows. Sign-in and the first-run screens stay as they are.
 
 | File | What it does |
 | --- | --- |
@@ -410,7 +424,15 @@ own tab (Settings, Browse).
 
 **Long press.** `web/web.js` turns a 550 ms press into a `contextmenu` event (Android sends its own);
 `PL.touch.ui.onHold` opens the title's quick actions from it, and the click at the end of the press
-is swallowed. Every title also has a "…" button.
+is swallowed. Something with no quick actions (a collection) takes the press as a tap. Title pages
+and the hero also have a "…" button; cards and rows have only the long press (a Continue Watching
+card plays on tap, so its show's page is a long press away).
+
+**Tabs.** Tapping the tab you are on goes back to its first page, then to its top; a library tab
+keeps the view it shows (Recommended, Library or Collections). A library opened from Settings →
+Browse (more than three libraries) is pushed over Settings' tab, with Back and its name in place of
+the logo. Coming back to the Search tab with results on screen leaves the keyboard down (a second
+tap on the tab brings it up).
 
 ### Live TV on phones and tablets
 
@@ -428,6 +450,9 @@ only the screens are new.
 | `live/guide.js` | The tab's page (`PL.touch.screens.live`). |
 | `live/live.css` | Their styles. |
 
+- **Time** starts at the half hour at least 20 minutes back (opened at 22:04, 21:30), so what is on
+  now is never cut to a sliver at the left edge; on a phone on its side the channel column clears
+  the notch.
 - **The page** is one scroller that scrolls both ways. The header (search, Go to channel, the filter
   and the profile), the chips and Last watched scroll away upwards and never sideways; the time ruler
   sticks under the status bar, the channel column (logo plate and number) sticks on the left, and a
@@ -496,7 +521,9 @@ place, and nothing of the stage shows.
   player already draws. Picture in picture and AirPlay show where the browser offers them.
 - **iPhone Safari** plays server streams with its own HLS (not hls.js), with the same transcoder
   profile (H.264 in MPEG-TS, stereo AAC). Sound needs a tap: the player starts the empty video inside
-  the tap that opened it, which iOS then allows to play once the server has answered.
+  the tap that opened it, which iOS then allows to play once the server has answered. A play whose
+  episode is fetched first (Shuffle, a show's Play from the hero) opens the player in the tap all the
+  same and hands it the episode and queue when they come (`opts.pending`).
 - **Wake lock** keeps the screen on while playing (released when paused or closed).
 - **Live TV** uses the same player with the live controls' logic (js/screens/live-osd.js): the
   programme's bar with the live edge, LIVE or "−4:12" behind live, Go live, ⟲10 / 30⟳ inside the

@@ -209,8 +209,13 @@
 
   PL.app.mapKey = function (e) {
     var code = e.keyCode;
+    if (code === 10009) return K.BACK; // Samsung Tizen's Return
     if (e.ctrlKey || e.metaKey || e.altKey || typingIn(e)) return code;
     if (screenTypes() && ((code >= 65 && code <= 90) || code === 32 || code === 188 || code === 190)) return code;
+    // Tab and Shift+Tab move the focus along, as Right and Left do, or Down and Up in a list (Settings,
+    // a menu); not in the player, where they seek
+    var top = PL.app.top();
+    if (code === 9 && !(top && top.video)) return top && top.vertical ? (e.shiftKey ? K.UP : K.DOWN) : (e.shiftKey ? K.LEFT : K.RIGHT);
     return MAP[code] || code;
   };
 
@@ -250,12 +255,14 @@
 
   // Cards handle their own right-click (js/ui.js, they know which title was clicked); anywhere
   // else it acts on what has the focus, which in pointer mode follows the mouse.
+  // On the player's picture, when that does nothing, it is the browser's own video menu (Picture in
+  // Picture, Loop).
   document.addEventListener('contextmenu', function (e) {
     if (typingIn(e)) return;
-    e.preventDefault();
     if (!e.plHandled && PL.app.longPress()) e.plHandled = true;
     lastHold.handled = !!e.plHandled;
     lastHold.at = Date.now();
+    if (e.plHandled || e.target.tagName !== 'VIDEO') e.preventDefault();
   });
 
   // A press held for 550 ms (the TV's hold-OK time) sends a contextmenu to what is under it; the
@@ -297,6 +304,35 @@
     }
   }, true);
 
+  // ---- Touch on the stage (a touch laptop): a drag steps like the wheel ------------------------------
+
+  // The stage doesn't scroll natively: one finger dragged across it moves a card or a row per
+  // DRAG_PX, the way the arrows and the wheel do (finger up: Down). A second finger is a pinch (the
+  // browser's zoom); the player and the phone and tablet layer have their own touch handling.
+  var DRAG_PX = 120;
+  var drag = null;
+  document.addEventListener('pointerdown', function (e) {
+    if (!e.isPrimary) return (drag = null); // a second finger: a pinch
+    var T = PL.touch;
+    var top = PL.app.top();
+    drag = e.pointerType === 'touch' && e.isPrimary && !(T && T.visible) && !(top && top.video)
+      ? { x: e.clientX, y: e.clientY } : null;
+  }, true);
+  document.addEventListener('pointermove', function (e) {
+    if (!drag || e.pointerType !== 'touch' || !e.isPrimary) return;
+    var dx = drag.x - e.clientX;
+    var dy = drag.y - e.clientY;
+    var across = Math.abs(dx) > Math.abs(dy);
+    var d = across ? dx : dy;
+    if (Math.abs(d) < DRAG_PX) return;
+    drag = { x: e.clientX, y: e.clientY };
+    PL.app.press(across ? (d > 0 ? K.RIGHT : K.LEFT) : (d > 0 ? K.DOWN : K.UP));
+  }, true);
+  document.addEventListener('DOMContentLoaded', function () {
+    // pans come to the drag above (the browser would take them and cancel it); pinches stay the browser's
+    document.getElementById('app').style.touchAction = 'pinch-zoom';
+  });
+
   // ---- The browser's Back button (and a mouse's back button) is the remote's Back --------------
 
   // One history entry is kept above the page. Back pops it: the app goes back a step and the entry
@@ -320,11 +356,16 @@
       return;
     }
     // the top level: this Back leaves the site (the entry it popped was only ours)
-    if (app.stack.length <= 1 && (app.tabsFocused || !(app.top() && app.top().root))) {
+    if (app.stack.length <= 1 && (app.tabsFocused || !(top && top.root))) {
       history.back();
       return;
     }
     app.press(K.BACK);
+    // the phone and tablet layer had nothing left to close: it has no tab bar to stop at, so leave now
+    if (top.touchStandIn && app.tabsFocused) {
+      history.back();
+      return;
+    }
     arm();
   });
   var push = PL.app.push;

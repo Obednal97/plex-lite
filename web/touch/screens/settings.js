@@ -889,7 +889,7 @@
   // ---- Opening things from Settings -----------------------------------------------------------------------
 
   function openLibrary(section) {
-    T.push(T.screens.library ? T.screens.library(section) : T.stagePage(() => PL.screens.library(section)));
+    T.push(T.screens.library ? T.screens.library(section, { pushed: true }) : T.stagePage(() => PL.screens.library(section)));
   }
 
   // A plugin tab is a TV screen (js/screens/plugin-screen.js): it shows on the stage until Back.
@@ -945,9 +945,9 @@
           stored('Skip intros automatically', 'autoSkipIntro', false),
           stored('Skip credits automatically', 'autoSkipCredits', false),
         ] },
+        // (no Autoplay countdown: the phone's Surprise Me reveal has none, only the TV's)
         { heading: 'Surprise Me', rows: [
           stored('Include watched titles', 'surprise.includeWatched', false),
-          stored('Autoplay countdown', 'surprise.autoplay', true),
         ] },
         { heading: 'This device', rows: device },
         { heading: 'Plugins', rows: pluginRows.concat([{ label: 'Plugins', value: installed ? String(installed) : '', sub: 'Installed plugins and the catalogue', icon: 'grid', next: true, action: pluginsSheet }]) },

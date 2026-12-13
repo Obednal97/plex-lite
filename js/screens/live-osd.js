@@ -165,6 +165,8 @@
     this.el.classList.remove('view-' + this.view);
     this.view = view;
     this.el.classList.add('view-' + view);
+    // the player's status line (an error, "Tuning…") would run across the mini guide
+    this.p.el.classList.toggle('live-guide-open', view === 'guide');
   };
 
   // ---- State --------------------------------------------------------------------------------------
@@ -370,8 +372,8 @@
     this.el.classList.toggle('behind', !live);
     this.el.classList.toggle('seekable', !!this.buffer());
     this.el.classList.toggle('is-paused', this.p.state === 'paused');
-    this.set('ok', this.hintOk.lastChild, 'text', this.p.state === 'paused' ? 'Play' : 'Pause');
-    this.hintOk.style.display = this.playing() ? '' : 'none';
+    this.set('ok', this.hintOk.lastChild, 'text', failed ? 'Try again' : this.p.state === 'paused' ? 'Play' : 'Pause');
+    this.hintOk.style.display = this.playing() || failed ? '' : 'none';
     if (this.view === 'banner') this.buildIcons();
   };
 
@@ -459,14 +461,25 @@
     this.paintBanner();
   };
 
+  // This player's previous channel, else the one the last live player was on (G.lastChannel).
   LiveOsd.prototype.lastChannel = function () {
-    var last = this.p.lastChannel;
+    var last = this.p.lastChannel || G.lastChannel;
     return last && last.identifier !== this.channel().identifier ? last : null;
   };
 
   LiveOsd.prototype.tuneLast = function () {
     var last = this.lastChannel();
-    if (last) this.p.tuneChannel(last, 0);
+    if (!last) return;
+    this.reach(last);
+    this.p.tuneChannel(last, 0);
+  };
+
+  // A channel outside the filter: CH+/CH− and the mini guide switch to All channels.
+  LiveOsd.prototype.reach = function (c) {
+    if (this.indexOf(c.identifier) < 0 && G.channels.length) {
+      G.setBrowse({ base: 'all' });
+      this.useList(G.channels.map(shape), 'All channels');
+    }
   };
 
   // Number entry reaches every channel, not only the filter's (G.channels once the guide has them).
@@ -513,11 +526,7 @@
     if (!m || this.p.state === 'stopped') return;
     if (this.view === 'guide') this.closeGuide();
     var target = list[m.index];
-    // outside the filter: CH+/CH− and the mini guide switch to All channels
-    if (this.indexOf(target.identifier) < 0 && G.channels.length) {
-      G.setBrowse({ base: 'all' });
-      this.useList(G.channels.map(shape), 'All channels');
-    }
+    this.reach(target);
     if (target.identifier === this.channel().identifier && this.p.state !== 'error') {
       this.showBanner();
       return;
@@ -797,14 +806,9 @@
     }
     var name = PL.isBack(code) ? 'back' : NAMES[code];
     if (!name) return true;
-    // a failed tune keeps the banner up: Back leaves at once rather than just hiding it
-    if (name === 'back' && this.p.state === 'error' && this.view === 'banner' && !held) {
-      this.p.exit();
-      return true;
-    }
     if (held && !(this.view === 'guide' && (name === 'up' || name === 'down')) && name !== 'left' && name !== 'right') return true;
     var action = L.liveKey({
-      view: this.view, zone: this.zone, canSeek: !!this.buffer(), playing: playing, hasIcons: this.icons.length > 0,
+      view: this.view, zone: this.zone, canSeek: !!this.buffer(), playing: playing, failed: p.state === 'error', hasIcons: this.icons.length > 0,
     }, name);
     this.act(action);
     return true;
@@ -823,6 +827,7 @@
       case 'jump-back': this.jump(-10); return;
       case 'jump-fwd': this.jump(30); return;
       case 'toggle-pause': this.p.togglePause(); return;
+      case 'retry': this.p.tune(this.channel()); return;
       case 'zone-icons': this.zone = 'icons'; break;
       case 'zone-bar': this.zone = 'bar'; break;
       case 'icon-prev': this.iconIndex = Math.max(0, this.iconIndex - 1); break;

@@ -50,6 +50,7 @@
     G.famCache = null;
     G.browseSel = null;
     G.liveTally = null;
+    G.lastChannel = null;
     resetBrowse();
     G.gen++;
     G.version++;
@@ -195,10 +196,12 @@
     return G.discover().then(function (src) {
       if (gen !== G.gen) return null;
       if (!G.base) G.base = L.floorTo(now(), L.HALF_HOUR);
-      return Promise.all([lineupOnce(src), G.ensure(now(), now() + 3600)]).then(function (res) {
-        if (gen !== G.gen) return null;
-        useLineup(res[0]);
-        return G;
+      // the lineup counts on its own: when the guide request fails the channels can still be watched
+      var lineup = lineupOnce(src).then(function (list) { if (gen === G.gen) useLineup(list); });
+      return Promise.all([lineup, G.ensure(now(), now() + 3600)]).then(function () {
+        return gen === G.gen ? G : null;
+      }, function (err) {
+        return lineup.then(function () { throw err; }); // a guide that fails first waits for the channels
       });
     });
   };
@@ -281,7 +284,9 @@
 
   // ---- Last channel ---------------------------------------------------------------------------------
 
-  G.lastChannel = null; // identifier of the channel watched before the current one
+  // The channel the last live player was on, as the player keeps it ({identifier, vcn, title, ...}):
+  // js/screens/player.js stop() sets it, and the next player's banner offers "Back to" it.
+  G.lastChannel = null;
 
   // ---- What the guides share (the TV's Live TV tab and the phone guide, web/touch/live/) ------------
 

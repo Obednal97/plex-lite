@@ -114,20 +114,21 @@
       paint();
     }
 
-    // The panel shows 630 px (~7.5 rows); a longer list scrolls so the focused row's bottom edge stays
+    // The panel shows 630 px (~7.5 rows; a taller web window shows more, web/web.css); a longer list scrolls so the focused row's bottom edge stays
     // within the first seven rows' height, so a half row always peeks under the fade, and the top edge
     // lands on a heading or row (no sliver of the one above). At least 420 px stay in view above the
     // focused row, so a group's heading always shows above its first row.
     function paint() {
       rows.forEach(function (r, i) { r.node.classList.toggle('focused', area === 'panel' && !PL.app.tabsFocused && i === index); });
       var r = rows[index];
-      var need = r ? r.top + ROW - ROW * 7 : 0;
+      var view = 630 + Math.max(0, ((PL.web && PL.web.stage && PL.web.stage.h) || 1080) - 1080);
+      var need = r ? r.top + ROW - (view - 630 + ROW * 7) : 0;
       var shift = 0;
       for (var i = 0; need > 0 && i < stops.length; i++) {
         if (stops[i] >= need) { shift = stops[i]; break; }
       }
       PL.translate(panel, 0, -shift);
-      panelBox.classList.toggle('more', height - shift > 630);
+      panelBox.classList.toggle('more', height - shift > view);
     }
 
     function reconnect() {
@@ -365,6 +366,7 @@
     build();
     return {
       root: true,
+      vertical: true, // a list: the web's Tab steps Down (web/web.js)
       el: el,
       show: function () { PL.app.backdrop.set(null, 'none'); build(); },
       focusFromTabs: function () { area = 'panel'; paint(); },

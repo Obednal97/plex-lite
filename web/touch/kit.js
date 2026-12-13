@@ -142,14 +142,14 @@
   // ---- Long press (and right-click): a title's quick actions ------------------------------------------
 
   // web/web.js turns a 550 ms press into a contextmenu event (and swallows the click that follows),
-  // Android sends its own; marking it handled stops the stage acting on it too.
+  // Android sends its own; marking it handled stops the stage acting on it too. fn returning false
+  // (nothing to offer, e.g. T.menu on a collection) leaves it unhandled: the tap goes through.
   ui.onHold = (node, fn) => {
     node.addEventListener('contextmenu', (e) => {
       // (it must reach web/web.js, which then swallows the click that ends the press)
       if (e.plHandled) return;
       e.preventDefault();
-      e.plHandled = true;
-      fn(e);
+      e.plHandled = fn(e) !== false;
     });
   };
 
@@ -353,10 +353,12 @@
     return n;
   };
 
-  // A tab's top bar: logo left, avatar right. over: drawn over artwork (no fill until scrolled).
+  // A tab's top bar: logo left, avatar right. over: drawn over artwork (no fill until scrolled);
+  // back: a Back chevron before the title (a tab's page pushed elsewhere, e.g. from Settings).
   ui.topBar = (opts = {}) => {
     const bar = h('header.t-top' + (opts.over ? '.t-top-over' : ''));
-    bar.appendChild(opts.title ? h('h1.t-top-title', { text: opts.title }) : ui.logo());
+    const name = opts.title ? h('h1.t-top-title', { text: opts.title }) : ui.logo();
+    bar.appendChild(opts.back ? h('div.t-top-left', null, [ui.button({ kind: 'round', icon: 'back', label: 'Back', action: () => T.back() }), name]) : name);
     const right = h('div.t-top-right');
     (opts.actions || []).forEach((a) => right.appendChild(ui.button(Object.assign({ kind: 'round' }, a))));
     right.appendChild(ui.avatar());

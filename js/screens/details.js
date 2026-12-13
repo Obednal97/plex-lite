@@ -103,6 +103,18 @@
     featurette: 'Featurette', sceneOrSample: 'Scene', short: 'Short',
   };
 
+  // The index of the item with this ratingKey in a list, or -1.
+  function indexOfKey(list, item) {
+    for (var i = 0; item && i < list.length; i++) if (list[i].ratingKey === item.ratingKey) return i;
+    return -1;
+  }
+
+  // The pill with this id (pills come and go with watched state and plugins), else the clamped index.
+  function pillAt(buttons, id, index) {
+    for (var i = 0; id && i < buttons.length; i++) if (buttons[i].id === id) return i;
+    return PL.clamp(index, 0, buttons.length - 1);
+  }
+
   function fetchFull(ratingKey) {
     return PL.plex.get('/library/metadata/' + ratingKey, { includeOnDeck: 1, includeExtras: 1, checkFiles: 0 }).then(function (mc) {
       var item = (mc.Metadata || [])[0];
@@ -160,7 +172,9 @@
     this.refreshOnShow = false;
   }
 
-  DetailsScreen.prototype.load = function () {
+  // follow: the On Deck episode before playback; a page whose On Deck has moved on since (Up Next)
+  // shows On Deck's season, as a fresh page does.
+  DetailsScreen.prototype.load = function (follow) {
     var self = this;
     var item = this.item;
     var key = item.type === 'season' ? item.parentRatingKey : item.ratingKey;
@@ -171,9 +185,10 @@
       if (full.type === 'show') {
         return PL.plex.children(full.ratingKey).then(function (seasons) {
           self.seasons = seasons;
-          var want = item.type === 'season' ? item.ratingKey : null;
           var deck = PL.plex.onDeck(full);
           self.onDeck = deck || null;
+          self.deckMoved = follow != null && !!deck && deck.ratingKey !== follow;
+          var want = item.type === 'season' && !self.deckMoved ? item.ratingKey : null;
           var idx = Math.max(0, seasons.indexOf(PL.plex.firstSeason(seasons)));
           seasons.forEach(function (s, i) {
             if (want ? s.ratingKey === want : deck && s.ratingKey === deck.parentRatingKey) idx = i;
@@ -254,18 +269,18 @@
       var label = resume ? 'Resume' : 'Play';
       if (f.type === 'show') label += ' ' + PL.fmt.episode(target);
       if (resume) label += ' from ' + PL.fmt.clock(target.viewOffset / 1000);
-      out.push({ kind: 'primary', icon: 'play', label: label, action: function () { self.play(target, resume ? target.viewOffset : 0, self.mediaIndex); } });
-      if (resume) out.push({ icon: 'restart', label: 'From start', hint: 'Play from the beginning', action: function () { self.play(target, 0, self.mediaIndex); } });
+      out.push({ id: 'play', kind: 'primary', icon: 'play', label: label, action: function () { self.play(target, resume ? target.viewOffset : 0, self.mediaIndex); } });
+      if (resume) out.push({ id: 'restart', icon: 'restart', label: 'From start', hint: 'Play from the beginning', action: function () { self.play(target, 0, self.mediaIndex); } });
     }
     if ((f.type === 'movie' || f.type === 'episode') && f.Media && f.Media.length > 1) {
-      out.push({ icon: 'versions', label: 'Versions', hint: 'Choose version (' + f.Media.length + ')', action: function () { self.pickVersion(); } });
+      out.push({ id: 'versions', icon: 'versions', label: 'Versions', hint: 'Choose version (' + f.Media.length + ')', action: function () { self.pickVersion(); } });
     }
     if (f.type === 'show') {
-      out.push({ icon: 'shuffle', label: 'Shuffle', hint: 'Shuffle all episodes', action: function () { self.shuffle(); } });
+      out.push({ id: 'shuffle', icon: 'shuffle', label: 'Shuffle', hint: 'Shuffle all episodes', action: function () { self.shuffle(); } });
     }
     var trailer = this.trailer();
     if (trailer) {
-      out.push({ icon: 'trailer', label: 'Trailer', hint: 'Watch trailer', action: function () { self.playExtra(trailer); } });
+      out.push({ id: 'trailer', icon: 'trailer', label: 'Trailer', hint: 'Watch trailer', action: function () { self.playExtra(trailer); } });
     }
     // Watched actions: one direct pill when there is a single sensible choice, otherwise one
     // "Watched…" pill that opens a sheet (keeps the row short and never shows contradictory pills).
@@ -284,23 +299,28 @@
       });
     }
     if (choices.length === 1) {
-      out.push({ icon: watched ? 'watched' : 'check', label: choices[0].label, action: choices[0].action });
+      out.push({ id: 'watched', icon: watched ? 'watched' : 'check', label: choices[0].label, action: choices[0].action });
     } else if (choices.length > 1) {
       out.push({
-        icon: watched ? 'watched' : 'check', label: 'Watched…',
+        id: 'watched', icon: watched ? 'watched' : 'check', label: 'Watched…',
         action: function () { PL.app.push(screens.sheet([{ heading: 'Watched status', rows: choices }])); },
       });
     }
     if (f.type === 'movie' || f.type === 'episode') {
-      out.push({ icon: 'tracks', label: 'Audio & subtitles', hint: 'Audio and subtitles', action: function () { screens.trackSheet(f, null, self.mediaIndex || 0); } });
+      out.push({ id: 'tracks', icon: 'tracks', label: 'Audio & subtitles', hint: 'Audio and subtitles', action: function () { screens.trackSheet(f, null, self.mediaIndex || 0); } });
     }
     (this.pluginActions || []).forEach(function (a) {
-      out.push({ icon: a.icon, label: a.label, action: a.run });
+      out.push({ id: 'plugin:' + a.label, icon: a.icon, label: a.label, action: a.run });
     });
     if (f.type === 'episode' && f.grandparentRatingKey) {
       out.push({
-        icon: 'show', label: 'Go to show', hint: 'Go to ' + (f.grandparentTitle || 'show'),
-        action: function () { PL.app.push(screens.details({ ratingKey: f.grandparentRatingKey, type: 'show', title: f.grandparentTitle, art: f.grandparentArt })); },
+        id: 'show', icon: 'show', label: 'Go to show', hint: 'Go to ' + (f.grandparentTitle || 'show'),
+        action: function () {
+          // opened from the show's page: back to it rather than a second copy
+          var under = PL.app.stack[PL.app.stack.length - 2];
+          if (under instanceof DetailsScreen && under.full && under.full.ratingKey === f.grandparentRatingKey) PL.app.pop();
+          else PL.app.push(screens.details({ ratingKey: f.grandparentRatingKey, type: 'show', title: f.grandparentTitle, art: f.grandparentArt }));
+        },
       });
     }
     return out;
@@ -324,13 +344,18 @@
     var zones = [this.head, buttonZone];
 
     if (f.type === 'show' && this.seasons && this.seasons.length) {
-      this.chips = new ui.ChipRow(this.seasons.map(function (s) { return { label: s.title, value: s }; }), {
-        selected: this.seasonIndex,
-        selectOnFocus: true,
-        onChange: function (season, i) { self.selectSeason(i); },
-      });
-      zones.push(this.chips);
-      this.episodes = this.makeEpisodeShelf(this.seasonEpisodes[this.seasons[this.seasonIndex].ratingKey] || [], this.onDeck);
+      var season = this.seasons[this.seasonIndex];
+      // one season: no chip row to step through; the episode row carries its name
+      this.chips = null;
+      if (this.seasons.length > 1) {
+        this.chips = new ui.ChipRow(this.seasons.map(function (s) { return { label: s.title, value: s }; }), {
+          selected: this.seasonIndex,
+          selectOnFocus: true,
+          onChange: function (s, i) { self.selectSeason(i); },
+        });
+        zones.push(this.chips);
+      }
+      this.episodes = this.makeEpisodeShelf(this.seasonEpisodes[season.ratingKey] || [], this.onDeck, this.chips ? null : season.title);
       zones.push(this.episodes);
     } else if (f.type === 'episode' && this.siblings && this.siblings.length) {
       this.episodes = this.makeEpisodeShelf(this.siblings, f, 'More in ' + (f.parentTitle || 'this season'));
@@ -394,9 +419,7 @@
       var was = row.buttons[row.index];
       self.pluginActions = list;
       var next = self.buttons();
-      var at = -1;
-      next.forEach(function (b, i) { if (at < 0 && was && b.label === was.label && b.icon === was.icon) at = i; });
-      if (at >= 0) row.index = at;
+      row.index = pillAt(next, was && was.id, row.index);
       row.setButtons(next);
     };
     var got = PL.plugins.actions(item, apply);
@@ -423,31 +446,43 @@
 
   DetailsScreen.prototype.makeEpisodeShelf = function (episodes, focusItem, title) {
     var self = this;
-    var idx = 0;
-    if (focusItem) episodes.forEach(function (e, i) { if (e.ratingKey === focusItem.ratingKey) idx = i; });
-    return new ui.Shelf({
+    var shelf = new ui.Shelf({
       title: title || 'Episodes',
       items: episodes,
       kind: 'wide',
-      index: idx,
+      index: Math.max(0, indexOfKey(episodes, focusItem)),
       cardOpts: { episodeTitles: true },
       shadow: this.shadow,
       // an episode plays at once; its page is one step away (hold OK: Go to episode)
       onSelect: function (ep) { self.play(ep, ep.viewOffset || 0); },
     });
+    // a watched change from an episode's quick actions moves the pills and On Deck too
+    shelf.refreshItem = function (ratingKey) {
+      ui.Shelf.prototype.refreshItem.call(this, ratingKey);
+      self.reload();
+    };
+    return shelf;
   };
 
+  // The episodes open on On Deck when it is in that season, else the first; a season that fails to
+  // load puts the chip back on the season still shown.
   DetailsScreen.prototype.selectSeason = function (i) {
     var self = this;
+    var was = this.seasonIndex;
     this.seasonIndex = i;
-    var season = this.seasons[i];
     this.buttonRow.setButtons(this.buttons());
-    this.episodesFor(season).then(function (eps) {
+    this.episodesFor(this.seasons[i]).then(function (eps) {
       if (!self.alive || self.seasonIndex !== i) return;
       self.episodes.replaceItems(eps, eps.length);
-      self.episodes.index = 0;
+      self.episodes.index = Math.max(0, indexOfKey(eps, self.onDeck));
       self.episodes.render();
-    }, function (err) { PL.toast(PL.errorMessage(err)); });
+    }, function (err) {
+      PL.toast(PL.errorMessage(err));
+      if (!self.alive || self.seasonIndex !== i) return;
+      self.seasonIndex = self.chips.selected = self.chips.index = was;
+      self.chips.paint();
+      self.buttonRow.setButtons(self.buttons());
+    });
   };
 
   DetailsScreen.prototype.play = function (item, offset, mediaIndex, queue) {
@@ -532,24 +567,30 @@
     }, function (err) { PL.toast(PL.errorMessage(err)); });
   };
 
-  // Re-reads progress after playback or a watched change, keeping the focus where it was.
-  DetailsScreen.prototype.reload = function () {
+  // Re-reads progress after playback (afterPlay) or a watched change, keeping the focus where it was
+  // (the same pill, season and episode). After playback the episodes follow On Deck if it has moved on.
+  DetailsScreen.prototype.reload = function (afterPlay) {
     var self = this;
     var stackIndex = this.stack.index;
-    var buttonIndex = this.buttonRow ? this.buttonRow.index : 0;
+    var row = this.buttonRow;
+    var pill = row ? row.buttons[row.index] : null;
+    var buttonIndex = row ? row.index : 0;
     var episodeIndex = this.episodes ? this.episodes.index : 0;
+    var deck = this.onDeck ? this.onDeck.ratingKey : '';
     var item = this.full || this.item;
     if (this.seasons) this.item = { ratingKey: this.seasons[this.seasonIndex].ratingKey, parentRatingKey: item.ratingKey, type: 'season' };
     this.seasonEpisodes = {};
+    this.refreshOnShow = false;
     this.stack.focus(false);
-    return this.load().then(function () {
+    return this.load(afterPlay ? deck : null).then(function () {
       if (!self.alive || !self.stack.zones.length) return;
       self.stack.focus(false);
       if (self.buttonRow) {
-        self.buttonRow.index = PL.clamp(buttonIndex, 0, self.buttonRow.buttons.length - 1);
+        self.buttonRow.index = pillAt(self.buttonRow.buttons, pill && pill.id, buttonIndex);
         self.buttonRow.paint();
       }
-      if (self.episodes) {
+      // (a moved On Deck is focused already: makeEpisodeShelf)
+      if (self.episodes && !self.deckMoved) {
         self.episodes.index = PL.clamp(episodeIndex, 0, Math.max(0, self.episodes.items.length - 1));
         self.episodes.render();
       }
@@ -563,8 +604,7 @@
     this.visible = true;
     PL.app.backdrop.set(this.backdropUrl, 'detail');
     if (this.refreshOnShow && this.full) {
-      this.refreshOnShow = false;
-      this.reload();
+      this.reload(true);
       return;
     }
     if (this.stack.zones.length) this.stack.focus(true);
@@ -576,7 +616,8 @@
     if (!this.visible) return;
     // dim the sharp art once the title block scrolls away or focus is past the episodes/related rows
     var clipped = this.head && this.head.el.classList.contains('zone-clipped');
-    PL.app.backdrop.dim(clipped || this.stack.index >= 3 ? 0.3 : 1);
+    // (laidIndex: the row the page is scrolled to, which a pointer's focus doesn't move)
+    PL.app.backdrop.dim(clipped || this.stack.laidIndex() >= 3 ? 0.3 : 1);
   };
 
   DetailsScreen.prototype.hide = function () {
@@ -591,6 +632,8 @@
 
   DetailsScreen.prototype.key = function (code) {
     if (!this.stack.zones.length) return this.status.key(code);
+    // hold OK on an episode: a Play from its quick actions refreshes the page on the way back
+    if (code === PL.KEY.OK_LONG && this.stack.zones[this.stack.index] === this.episodes) this.refreshOnShow = true;
     return this.stack.key(code);
   };
 

@@ -224,6 +224,56 @@
     return card;
   };
 
+  // ---- Magic Remote: the focus follows the pointer ------------------------------------------------
+
+  // While the pointer is in use (body.pointer), the card under it takes its list's focus, so the
+  // arrow keys carry on from there, but the list doesn't move under the pointer: `held.laid` is the
+  // index the list stays laid out for until a key moves the focus. Only a real move counts: content
+  // moving under a still pointer (a wheel step) sends mouseover too, where the last move left it.
+  var pointerAt = '';
+  ui.pointerMoved = function (e) { pointerAt = e.clientX + ',' + e.clientY; }; // every mousemove (js/app.js)
+  function pointing(e) {
+    if (!document.body.classList.contains('pointer')) return false;
+    var at = e.clientX + ',' + e.clientY;
+    if (at === pointerAt) return false;
+    pointerAt = at;
+    return true;
+  }
+
+  function laid(list) {
+    var h = list.held;
+    return h && h.index === list.index ? h.laid : list.index;
+  }
+
+  var lastHold = null; // the page (a stack or grid) the pointer last moved the focus in
+  function hold(list, i, at) {
+    list.held = { index: i, laid: at != null ? at : laid(list) };
+    list.index = i;
+    if (!(list instanceof Shelf)) lastHold = list;
+  }
+
+  // A wheel step goes on from the row on screen, not from where the pointer left the focus.
+  ui.dropHold = function () {
+    var list = lastHold;
+    var h = list && list.held;
+    lastHold = null;
+    if (!h || h.index !== list.index || h.laid === list.index) return;
+    if (list.moveTo && list.active) return list.moveTo(h.laid);
+    list.held = null;
+    list.index = h.laid;
+    if (list.layout) list.layout();
+    else {
+      list.render();
+      if (list.focused) list.notify();
+    }
+  };
+
+  // a card can stay when it shows the same title with the same watch state
+  function sameCard(a, b) {
+    return !!a && !!b && a.ratingKey != null && a.ratingKey === b.ratingKey &&
+      a.viewOffset === b.viewOffset && a.viewCount === b.viewCount && a.viewedLeafCount === b.viewedLeafCount;
+  }
+
   // ---- Shelf: a virtualised horizontal row ---------------------------------------------------
 
   // opts: {title, items, kind, total, loadMore(start) -> Promise<items>, onSelect(item, index),
@@ -248,14 +298,15 @@
     this.attached = false;
   }
 
+  // A row that fits on the screen (into the right margin) never moves.
   Shelf.prototype.maxShift = function () {
     var visible = ui.SCREEN_W - ui.MARGIN - this.left;
     var width = this.total * this.geo.pitch - (this.geo.pitch - this.geo.w);
-    return Math.max(0, width - visible);
+    return width <= ui.SCREEN_W - this.left ? 0 : Math.max(0, width - visible);
   };
 
   Shelf.prototype.shift = function () {
-    return Math.min(this.index * this.geo.pitch, this.maxShift());
+    return Math.min(laid(this) * this.geo.pitch, this.maxShift());
   };
 
   Shelf.prototype.attach = function () {
@@ -301,6 +352,7 @@
         node = item ? (this.opts.makeCard || makeCard)(item, this.kind, this.geo, this.opts.cardOpts) : makePlaceholder(this.kind, this.geo);
         node.style.left = (i * pitch) + 'px';
         node.addEventListener('click', this.onClick.bind(this, i));
+        node.addEventListener('mouseover', this.onHover.bind(this, i));
         if (PL.isWeb) node.addEventListener('contextmenu', this.onContext.bind(this, i));
         this.track.appendChild(node);
         this.nodes[i] = node;
@@ -314,8 +366,34 @@
   };
 
   Shelf.prototype.onClick = function (i) {
+    // the TV has no row arrows: there the pointer pages a row by the card cut off at its edge
+    if (!PL.isWeb && document.body.classList.contains('pointer') && this.pageTo(i)) return;
     this.index = i;
     if (this.opts.onSelect && this.items[i]) this.opts.onSelect(this.items[i], i);
+  };
+
+  // The pointer's card takes the focus (VStack moves to this row: e.plZone).
+  Shelf.prototype.onHover = function (i, e) {
+    if (!pointing(e)) return;
+    e.plZone = this;
+    if (i === this.index || !this.items[i]) return;
+    hold(this, i);
+    this.render();
+    if (this.focused && this.opts.onFocusItem) this.opts.onFocusItem(this.items[i], i);
+  };
+
+  // Card i, cut off past the screen's edge, leads the next page; one before the row's start ends the
+  // previous page. False when it is on screen.
+  Shelf.prototype.pageTo = function (i) {
+    var pitch = this.geo.pitch;
+    var x = this.left + i * pitch - this.shift();
+    var per = Math.max(1, Math.floor((ui.SCREEN_W - ui.MARGIN - this.left + pitch - this.geo.w) / pitch));
+    if (x + this.geo.w > ui.SCREEN_W) hold(this, i, i);
+    else if (x < this.left - 1) hold(this, i, Math.max(0, i - per + 1));
+    else return false;
+    this.render();
+    if (this.focused && this.opts.onFocusItem && this.items[i]) this.opts.onFocusItem(this.items[i], i);
+    return true;
   };
 
   // The web build: right-click (or a long press) on a card is hold OK on that card.
@@ -388,6 +466,7 @@
     if (code === K.LEFT || code === K.RIGHT) {
       var next = this.index + (code === K.RIGHT ? 1 : -1);
       if (next < 0 || next >= this.items.length) return false;
+      this.held = null;
       this.index = next;
       this.render();
       if (this.opts.onFocusItem) this.opts.onFocusItem(this.items[next], next);
@@ -402,21 +481,24 @@
   };
 
   // A card stays when the same Plex item, with the same progress, is still in its place (shelves with
-  // their own makeCard show more than that, so theirs are always redrawn).
+  // their own makeCard show more than that, so theirs are always redrawn). The focus follows its
+  // title, else the same show (its next episode in Continue Watching), else keeps its place.
   Shelf.prototype.replaceItems = function (items, total) {
-    var key = this.items[this.index] && this.items[this.index].ratingKey;
+    var was = this.items[this.index];
     var old = this.items;
     this.items = items.slice();
     this.total = Math.max(total || 0, this.items.length);
-    var found = -1;
-    for (var i = 0; i < this.items.length; i++) if (this.items[i].ratingKey === key) { found = i; break; }
+    var find = function (field) {
+      if (!was || was[field] == null) return -1;
+      for (var i = 0; i < items.length; i++) if (items[i][field] === was[field]) return i;
+      return -1;
+    };
+    var found = find('ratingKey');
+    if (found < 0) found = find('grandparentRatingKey');
     this.index = PL.clamp(found >= 0 ? found : this.index, 0, Math.max(0, this.items.length - 1));
     var self = this;
     Object.keys(this.nodes).forEach(function (k) {
-      var a = old[k];
-      var b = self.items[k];
-      if (!self.opts.makeCard && a && b && a.ratingKey != null && a.ratingKey === b.ratingKey &&
-        a.viewOffset === b.viewOffset && a.viewCount === b.viewCount && a.viewedLeafCount === b.viewedLeafCount) return;
+      if (!self.opts.makeCard && sameCard(old[k], self.items[k])) return;
       self.track.removeChild(self.nodes[k]);
       delete self.nodes[k];
     });
@@ -785,6 +867,18 @@
     this.active = false;
     this.inner = PL.el('div', 'vstack');
     container.appendChild(this.inner);
+    var self = this;
+    // the pointer on another row's card (Shelf.onHover marks the event): that row takes the focus,
+    // or will have it when the stack is focused (the screen may do that: e.plZone tells it)
+    this.inner.addEventListener('mouseover', function (e) {
+      var i = self.zones.indexOf(e.plZone);
+      if (i < 0) return;
+      if (self.active) self.moveTo(i, true);
+      else if (i !== self.index) {
+        hold(self, i);
+        self.layout();
+      }
+    });
   }
 
   // Zones with skip: true (text blocks) are laid out but never focused. A zone without a height
@@ -798,6 +892,7 @@
       if (els.indexOf(kids[i]) === -1) inner.removeChild(kids[i]);
     }
     this.zones = zones;
+    this.held = null;
     zones.forEach(function (z) {
       z.el.style.position = 'absolute';
       if (z.el.parentNode !== inner) inner.appendChild(z.el);
@@ -843,33 +938,35 @@
     return -1;
   };
 
+  // Scrolled for the focused zone, or for the one the pointer left it at (laid).
   VStack.prototype.layout = function () {
-    var z = this.zones[this.index];
+    var at = laid(this);
+    var z = this.zones[at];
     var keep = this.opts.keep || 3;
     var self = this;
-    var cur = this.zones[this.index];
-    var shiftY = cur ? (this.opts.anchor ? this.opts.anchor(this.index, cur.top, cur) : cur.top) - cur.top : 0;
+    var shiftY = z ? (this.opts.anchor ? this.opts.anchor(at, z.top, z) : z.top) - z.top : 0;
     this.zones.forEach(function (zone, i) {
       // text blocks (skip zones) only fade once scrolling pushes them off the top of the screen
       if (zone.skip) {
         zone.el.classList.toggle('zone-clipped', zone.top + shiftY < 0);
         return;
       }
-      zone.el.classList.toggle('zone-above', i < self.index);
-      var near = Math.abs(i - self.index) <= keep;
+      zone.el.classList.toggle('zone-above', i < at);
+      var near = Math.abs(i - at) <= keep || i === self.index;
       if (zone.attach) {
         if (near && !zone.attached) zone.attach();
         else if (!near && zone.attached) zone.detach();
       }
     });
     if (!z) return;
-    var y = this.opts.anchor ? this.opts.anchor(this.index, z.top, z) : z.top;
-    if (y - z.top !== this.lastY) {
+    if (shiftY !== this.lastY) {
       ui.glide(this.inner, this);
-      this.lastY = y - z.top;
+      this.lastY = shiftY;
     }
-    PL.translate(this.inner, 0, y - z.top);
+    PL.translate(this.inner, 0, shiftY);
   };
+
+  VStack.prototype.laidIndex = function () { return laid(this); };
 
   VStack.prototype.focus = function (on) {
     this.active = on;
@@ -881,11 +978,17 @@
     return this.zones[this.index];
   };
 
-  VStack.prototype.moveTo = function (i) {
-    if (i < 0 || i >= this.zones.length || i === this.index) return false;
+  // pointer: the pointer moved the focus (the page doesn't scroll). A move to the focused zone still
+  // scrolls to it when the pointer left the page elsewhere.
+  VStack.prototype.moveTo = function (i, pointer) {
+    if (i < 0 || i >= this.zones.length || (i === this.index && (pointer || laid(this) === i))) return false;
     var old = this.zones[this.index];
     if (old) old.setFocused(false);
-    this.index = i;
+    if (pointer) hold(this, i);
+    else {
+      this.held = null;
+      this.index = i;
+    }
     this.layout();
     this.zones[i].setFocused(true);
     if (this.opts.onFocusZone) this.opts.onFocusZone(i);
@@ -896,7 +999,11 @@
     var K = PL.KEY;
     var z = this.zones[this.index];
     if (z && z.key(code)) return true;
-    if (code === K.DOWN) return this.moveTo(this.nextFocusable(this.index + 1, 1));
+    // (on the last row, left out of view by the pointer, Down brings it into view)
+    if (code === K.DOWN) {
+      var next = this.nextFocusable(this.index + 1, 1);
+      return this.moveTo(next < 0 && this.held ? this.index : next);
+    }
     if (code === K.UP) return this.moveTo(this.nextFocusable(this.index - 1, -1));
     return false;
   };
@@ -933,6 +1040,8 @@
     this.pages = {};
     this.total = total || 0;
     this.index = 0;
+    this.held = null;
+    this.loadedAt = Date.now();
     this.generation++;
     this.windowGen = null;
     this.loaded = false;
@@ -972,9 +1081,11 @@
 
   Grid.prototype.rowOf = function (i) { return Math.floor(i / this.cols); };
 
+  Grid.prototype.laidIndex = function () { return laid(this); };
+
   // Row 0 sits at the grid's top; deeper rows are pinned `anchor` px below it (the header hides).
   Grid.prototype.scrollY = function () {
-    var row = this.rowOf(this.index);
+    var row = this.rowOf(laid(this));
     return row === 0 ? 0 : row * this.geo.rowPitch - (this.opts.anchor != null ? this.opts.anchor : 90);
   };
 
@@ -986,8 +1097,9 @@
     }
     PL.translate(this.inner, ui.MARGIN, -scroll);
     var row = this.rowOf(this.index);
-    var firstRow = Math.max(0, row - 2);
-    var lastRow = row + 3;
+    var at = this.rowOf(laid(this));
+    var firstRow = Math.max(0, Math.min(row, at) - 2);
+    var lastRow = Math.max(row, at) + 3;
     var first = firstRow * this.cols;
     var last = Math.min(this.total - 1, (lastRow + 1) * this.cols - 1);
     var self = this;
@@ -1014,6 +1126,7 @@
         // a fresh grid's first two rows rise in, row by row and left to right (capped at ~0.3 s)
         if (item && this.entering && i < this.cols * 2) ui.enter(node, 'card-enter', this.rowOf(i) * 70 + (i % this.cols) * 28);
         node.addEventListener('click', this.onClick.bind(this, i));
+        node.addEventListener('mouseover', this.onHover.bind(this, i));
         if (PL.isWeb) node.addEventListener('contextmenu', this.onContext.bind(this, i));
         this.inner.appendChild(node);
         this.nodes[i] = node;
@@ -1037,6 +1150,15 @@
 
   Grid.prototype.onContext = function (i, e) { contextHold(this, i, e); };
 
+  Grid.prototype.onHover = function (i, e) {
+    if (!pointing(e)) return;
+    e.plZone = this;
+    if (i === this.index || !this.items[i]) return;
+    hold(this, i);
+    this.render();
+    if (this.focused) this.notify();
+  };
+
   Grid.prototype.setFocused = function (on) {
     this.focused = on;
     if (!on && this.opts.shadow) this.opts.shadow.hide();
@@ -1049,7 +1171,8 @@
   };
 
   Grid.prototype.move = function (next) {
-    if (next < 0 || next >= this.total || next === this.index) return false;
+    if (next < 0 || next >= this.total || (next === this.index && laid(this) === next)) return false;
+    this.held = null;
     this.index = next;
     this.render();
     this.notify();
@@ -1063,6 +1186,7 @@
     if (this.total <= 0) return false;
     index = PL.clamp(index, 0, this.total - 1);
     if (index === this.index) return false;
+    this.held = null;
     this.index = index;
     var inner = this.inner;
     var shadow = this.opts.shadow && this.opts.shadow.el;
@@ -1122,6 +1246,38 @@
       PL.warn('grid window failed', err && err.message);
       self.render();
     });
+  };
+
+  // Back on screen (from a title or the player): the rows around the focus are asked for again, so
+  // watch marks and progress are current and a title the filters no longer match (Unwatched) drops
+  // out. At most every 15 s; the focus keeps its place. onLoaded(total, true) when the count changed.
+  Grid.prototype.refreshPages = function () {
+    if (!this.loaded || Date.now() - this.loadedAt < 15000) return;
+    this.loadedAt = Date.now();
+    var first = Math.max(0, this.rowOf(this.index) - 2) * this.cols;
+    var self = this;
+    var gen = this.generation;
+    this.opts.fetchPage(first, 6 * this.cols).then(function (res) {
+      if (gen !== self.generation) return;
+      var old = self.items;
+      var moved = res.total !== self.total;
+      if (moved) {
+        // the titles outside these rows have shifted: they are fetched again when they come into view
+        self.items = [];
+        self.pages = {};
+      }
+      self.setPage(first, res.items, res.total);
+      Object.keys(self.nodes).forEach(function (k) {
+        if (sameCard(old[k], self.items[k])) return;
+        self.inner.removeChild(self.nodes[k]);
+        delete self.nodes[k];
+      });
+      self.held = null;
+      self.index = PL.clamp(self.index, 0, Math.max(0, self.total - 1));
+      if (moved && self.opts.onLoaded) self.opts.onLoaded(self.total, true);
+      self.render();
+      if (self.focused) self.notify();
+    }, function (err) { PL.warn('grid refresh failed', err && err.message); });
   };
 
   Grid.prototype.refreshItem = function (ratingKey) {

@@ -40,26 +40,51 @@
   // ---- Quick actions for a card (hold OK) -------------------------------------------------------
 
   // Returns false for items without actions (people, extras, collections) so a normal select runs.
+  // A show's next episode, and a film's watch state when it comes from Search's own index (no
+  // duration either), come from the title's metadata: one request, then the menu.
   screens.itemMenu = function (item, onDone) {
     var t = item && item.type;
     if (['movie', 'episode', 'show', 'season'].indexOf(t) === -1) return false;
+    if (t !== 'show' && !(t === 'movie' && item.duration == null)) {
+      itemSheet(item, item, onDone);
+      return true;
+    }
+    var under = PL.app.top();
+    PL.plex.metadata(item.ratingKey).then(function (full) {
+      if (PL.app.top() === under) itemSheet(item, full, onDone);
+    }, function (err) { PL.toast(PL.errorMessage(err)); });
+    return true;
+  };
+
+  // full: the item with its watch state (the card's own item takes the change after Mark as ...)
+  function itemSheet(item, full, onDone) {
+    var t = item.type;
     var rows = [];
-    var play = function (offset) {
-      return function () { PL.app.push(screens.player(item, { offset: offset })); };
+    // the screen underneath reloads when it shows again (a details page's Play pill)
+    var play = function (target, offset) {
+      return function () {
+        var top = PL.app.top();
+        if (top) top.refreshOnShow = true;
+        PL.app.push(screens.player(target, { offset: offset }));
+      };
     };
     var open = function (target) {
       return function () { PL.app.push(screens.details(target)); };
     };
-    if (t === 'movie' || t === 'episode') {
-      if (item.viewOffset > 0) {
-        rows.push({ label: 'Resume from ' + PL.fmt.clock(item.viewOffset / 1000), action: play(item.viewOffset) });
-        rows.push({ label: 'Play from beginning', action: play(0) });
+    // what: a show's next episode ("S1 · E3"), else the title itself
+    var playRows = function (target, what) {
+      if (target.viewOffset > 0) {
+        rows.push({ label: 'Resume ' + (what ? what + ' ' : '') + 'from ' + PL.fmt.clock(target.viewOffset / 1000), action: play(target, target.viewOffset) });
+        if (!what) rows.push({ label: 'Play from beginning', action: play(target, 0) });
       } else {
-        rows.push({ label: 'Play', action: play(0) });
+        rows.push({ label: what ? 'Play ' + what : 'Play', action: play(target, 0) });
       }
-    }
-    var watched = PL.ui.isWatched(item);
-    var partial = item.viewOffset > 0 || (item.viewedLeafCount > 0 && !watched);
+    };
+    if (t === 'movie' || t === 'episode') playRows(full, '');
+    var deck = t === 'show' && PL.plex.onDeck(full);
+    if (deck) playRows(deck, PL.fmt.episode(deck));
+    var watched = PL.ui.isWatched(full);
+    var partial = full.viewOffset > 0 || (full.viewedLeafCount > 0 && !watched);
     var mark = function (on) {
       return function () {
         PL.plex.setWatched(item.ratingKey, on).then(function () {
@@ -78,15 +103,20 @@
     };
     if (!watched) rows.push({ label: 'Mark as watched', action: mark(true) });
     if (watched || partial) rows.push({ label: 'Mark as unwatched', action: mark(false) });
-    // the title's pages last (after any plugin actions): Go to episode and Go to show, or Details
+    // the title's pages last (after any plugin actions): Go to episode and Go to show, or Details;
+    // never the page this is on. A season's page is its show's, at that season.
     var pages = [];
-    if (t === 'episode') pages.push({ label: 'Go to episode', action: open(item) });
-    else pages.push({ label: 'Details', action: open(item) });
-    if (t === 'episode' && item.grandparentRatingKey) {
-      pages.push({ label: 'Go to show', action: open({ ratingKey: item.grandparentRatingKey, type: 'show', title: item.grandparentTitle }) });
-    }
-    if (t === 'season' && item.parentRatingKey) {
-      pages.push({ label: 'Go to show', action: open({ ratingKey: item.parentRatingKey, type: 'show', title: item.parentTitle }) });
+    var here = PL.app.top() && PL.app.top().full;
+    var page = function (label, target, key) {
+      if (!here || String(here.ratingKey) !== String(key)) pages.push({ label: label, action: open(target) });
+    };
+    if (t === 'episode') {
+      page('Go to episode', item, item.ratingKey);
+      if (item.grandparentRatingKey) page('Go to show', { ratingKey: item.grandparentRatingKey, type: 'show', title: item.grandparentTitle }, item.grandparentRatingKey);
+    } else if (t === 'season') {
+      page(item.parentRatingKey ? 'Go to show' : 'Details', item, item.parentRatingKey);
+    } else {
+      page('Details', item, item.ratingKey);
     }
     var heading = t === 'episode' ? (item.grandparentTitle || '') + ' · ' + PL.fmt.episode(item) : (item.title || '');
     // plugin actions go between the title's own rows and its pages; the menu opens with what the
@@ -106,8 +136,7 @@
     var now = PL.plugins && PL.plugins.actions ? PL.plugins.actions(item, late) : null;
     sheet = screens.sheet(sectionsWith(Array.isArray(now) ? now : null), { focus: 0 });
     PL.app.push(sheet);
-    return true;
-  };
+  }
 
   // ---- Text entry (uses the TV's own on-screen keyboard) ---------------------------------------
 
@@ -203,6 +232,7 @@
     return {
       el: el,
       overlay: true,
+      vertical: true,
       update: function (secs) {
         var was = rows[index] && rows[index].row;
         fill(secs);

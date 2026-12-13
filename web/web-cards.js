@@ -2,9 +2,11 @@
 // with its shadow and shows ▶ (play or resume at once) and "…" (the hold-OK menu), rows page with
 // ‹ › at their edges, the Recommended hero follows the card the mouse rests on, and the details
 // page's buttons name what they do in a tooltip. Only in the mouse layout (PL.input.mode() is
-// 'pointer') while the mouse is the last input; keys bring back the TV's focus plate, and remote and
-// touch modes are left exactly as they were. Web build only, after web/web-desktop.js; the TV never
-// loads it. ES2015 like the rest.
+// 'pointer') while the mouse is the last input; keys bring back the TV's focus plate, and touch mode
+// is left exactly as it was. A TV browser's cursor (remote layout) gets the row arrows only. Also: a
+// right-click's menu opens at the pointer, and cards, tabs, chips and buttons carry a role and a name
+// for screen readers, with one live region reading out what the keys focus. Web build only, after
+// web/web-desktop.js; the TV never loads it. ES2015 like the rest.
 'use strict';
 
 (function () {
@@ -30,6 +32,8 @@
 
   // the mouse layout, driven by the mouse right now
   function mouse() { return PL.input.mode() === 'pointer' && PL.input.nav() === 'pointer'; }
+  // a mouse or a TV browser's cursor (a Magic Remote's) in any layout: the row arrows
+  function cursor() { return PL.input.nav() === 'pointer'; }
 
   // ---- Which list a card belongs to ---------------------------------------------------------------
 
@@ -41,8 +45,10 @@
       if (nodes[k].webList !== list) {
         nodes[k].webList = list;
         nodes[k].webIndex = Number(k);
+        if (list.items[k]) button(nodes[k], cardName(nodes[k], list.items[k]));
       }
     }
+    say(list.focused && nodes[list.index]);
   }
 
   // Walks up from an event target: the card under the mouse, and the shelf it is in.
@@ -94,6 +100,9 @@
     return !!(top && top.longPress && !list.opts.onLongPress && PLAYABLE[item.type]);
   }
 
+  var lastPointer = '';
+  document.addEventListener('pointerdown', function (e) { lastPointer = e.pointerType; }, true);
+
   // Only the standard Plex cards: custom ones (channels, extras, plugin rows, people) keep their own.
   function decorate(card, list, item) {
     if (card.webActs || list.opts.makeCard || !item.ratingKey || !PLAYABLE[item.type]) return;
@@ -105,6 +114,7 @@
     play.setAttribute('aria-label', 'Play');
     play.appendChild(web.glyph(G.play, 30));
     play.addEventListener('click', function (e) {
+      if (lastPointer === 'touch') return; // a tap on a touch laptop opens the card, as before (no hover)
       e.stopPropagation();
       var it = list.items[card.webIndex];
       if (it) playItem(it);
@@ -224,11 +234,12 @@
   // mouse may carry on over the same element, which sends no new mouseover.
   var lastTarget = null;
   function pointed(e) {
-    if (!mouse() || e.target === lastTarget) return;
+    if (!cursor() || e.target === lastTarget) return;
     lastTarget = e.target;
     var at = under(e.target);
     setShelf(at.shelf);
-    if (at.card !== hov.card) enterCard(at.card);
+    var card = mouse() ? at.card : null;
+    if (card !== hov.card) enterCard(card);
   }
   document.addEventListener('mouseover', pointed);
   document.addEventListener('mousemove', pointed, { passive: true });
@@ -236,14 +247,43 @@
   document.addEventListener('mouseout', function (e) { if (!e.relatedTarget) clear(); });
   // the wheel moves the rows under a mouse that stays still: start again from its next move
   document.addEventListener('wheel', function () { leaveCard(); lastTarget = null; }, { passive: true });
-  PL.input.on(function () { if (!mouse()) clear(); });
+  PL.input.on(function () {
+    if (!cursor()) clear();
+    else if (!mouse()) leaveCard();
+  });
   ['push', 'pop', 'replaceTop', 'setRoot'].forEach(function (name) {
     var orig = app[name];
-    app[name] = function () {
+    app[name] = function (screen) {
       clear();
-      return orig.apply(this, arguments);
+      var out = orig.apply(this, arguments);
+      if (name === 'push') placeSheet(screen);
+      return out;
     };
   });
+
+  // ---- A right-click's menu opens at the pointer ----------------------------------------------------
+
+  // The hold-OK sheet sits at the top right as on the TV; after a right-click (or a long press) it
+  // opens beside the pointer, as a context menu does. The menu may come a moment later (a fetch first).
+  var ctxAt = null;
+  document.addEventListener('contextmenu', function (e) { ctxAt = { x: e.clientX, y: e.clientY, at: Date.now() }; }, true);
+  document.addEventListener('keydown', function () { ctxAt = null; }, true);
+
+  function placeSheet(screen) {
+    var at = ctxAt;
+    ctxAt = null;
+    var sheet = at && Date.now() - at.at < 2000 && screen && screen.overlay && screen.el.querySelector('.sheet');
+    if (!sheet) return;
+    var body = document.body.getBoundingClientRect(); // the stage: translated, then scaled from 0 0
+    var scale = web.stage.scale || 1;
+    var x = (at.x - body.left) / scale;
+    var y = (at.y - body.top) / scale;
+    var w = sheet.offsetWidth;
+    var gap = 24;
+    sheet.style.right = 'auto';
+    sheet.style.left = Math.round(x + w + gap <= web.stage.w ? x : Math.max(gap, x - w)) + 'px';
+    sheet.style.top = Math.round(PL.clamp(y, gap, web.stage.h - sheet.offsetHeight - gap)) + 'px';
+  }
 
   // ---- ‹ › at a row's edges -------------------------------------------------------------------------
 
@@ -353,6 +393,65 @@
       var b = buttons[i] || {};
       var text = b.hint && b.hint !== b.label ? b.hint : !b.label && b.title ? b.title : '';
       if (text) web.tip(n, text);
+      button(n, b.label || b.title || b.hint);
     });
   };
+
+  // ---- Screen readers -------------------------------------------------------------------------------
+
+  // The stage's rows are divs moved by the keys: each card, tab, chip and button is a named button
+  // (a screen reader's own cursor can press it), and one polite live region reads out what the keys
+  // focus. Images are decorative: the card or page names the title.
+  var live = PL.el('div', { className: 'web-live', attrs: { 'aria-live': 'polite' } });
+  document.body.appendChild(live);
+  var said = null;
+
+  function button(n, label) {
+    n.setAttribute('role', 'button');
+    if (label) n.setAttribute('aria-label', label);
+  }
+
+  // the card's title and the line under it, as drawn (custom cards: the title)
+  function cardName(n, item) {
+    var bits = [].map.call(n.querySelectorAll('.card-title, .card-sub'), function (t) { return t.textContent; }).filter(Boolean);
+    return bits.join(', ') || ui.itemTitle(item) || item.tag || '';
+  }
+
+  function say(n) {
+    if (!n || n === said) return;
+    said = n;
+    live.textContent = n.getAttribute('aria-label') || n.textContent;
+  }
+
+  var el = PL.el;
+  PL.el = function (tag) {
+    var n = el.apply(this, arguments);
+    if (tag === 'img') n.alt = '';
+    return n;
+  };
+
+  // the focused chip, button or tab of a row the keys are in
+  function sayRow(row, focused) {
+    row.nodes.forEach(function (n) { button(n); });
+    say(focused && row.nodes[row.index]);
+  }
+  var chipPaint = ui.ChipRow.prototype.paint;
+  ui.ChipRow.prototype.paint = function () {
+    chipPaint.apply(this, arguments);
+    sayRow(this, this.focused);
+  };
+  var buttonPaint = ui.ButtonRow.prototype.paint;
+  ui.ButtonRow.prototype.paint = function () {
+    buttonPaint.apply(this, arguments);
+    say(this.focused && this.nodes[this.index]);
+  };
+  // the tab bar is made at start-up (js/app.js, at DOMContentLoaded too, before this); its tabs later
+  document.addEventListener('DOMContentLoaded', function () {
+    var tabs = app.tabs;
+    var tabsPaint = tabs.paint;
+    tabs.paint = function () {
+      tabsPaint.apply(this, arguments);
+      sayRow(this, app.tabsFocused);
+    };
+  });
 })();

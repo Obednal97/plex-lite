@@ -54,17 +54,31 @@
       p[filter] = person.id;
       return p;
     };
-    function load() {
-      summary.textContent = 'Loading…';
+    var loadedAt = 0;
+    var shelves = {}; // section key -> its shelf
+    // again: coming back to the page; watch marks may have changed. The shelves keep their focus
+    // when the same libraries still have something.
+    function load(again) {
+      if (!again) summary.textContent = 'Loading…';
+      loadedAt = Date.now();
       Promise.all(sections.map(function (s) {
         return PL.plex.get('/library/sections/' + s.key + '/all', params(s)).then(function (mc) {
           return { section: s, items: mc.Metadata || [] };
         }, function (err) { return { section: s, items: [], err: err }; });
-      })).then(render);
+      })).then(function (results) {
+        if (!again || !alive) return render(results);
+        if (results.some(function (r) { return r.err; })) return; // a failed re-read keeps the page
+        var found = results.filter(function (r) { return r.items.length; });
+        var same = found.length === Object.keys(shelves).length &&
+          found.every(function (r) { return shelves[r.section.key]; });
+        if (!same) return render(results);
+        found.forEach(function (r) { shelves[r.section.key].replaceItems(r.items, r.items.length); });
+      });
     }
 
     function render(results) {
       if (!alive) return;
+      shelves = {};
       var found = results.filter(function (r) { return r.items.length; });
       var failed = results.filter(function (r) { return r.err; })[0];
       // "15 movies · 1 show"
@@ -82,14 +96,14 @@
       }
       status.hide();
       var zones = [head].concat(found.map(function (r) {
-        return new ui.Shelf({
+        return (shelves[r.section.key] = new ui.Shelf({
           title: r.section.title,
           items: r.items,
           kind: 'poster',
           shadow: shadow,
           onFocusItem: ambient,
           onSelect: function (item) { PL.app.push(screens.details(item)); },
-        });
+        }));
       }));
       stack.setZones(zones, 1);
       stack.enter();
@@ -103,6 +117,7 @@
       longPress: true,
       show: function () {
         visible = true;
+        if (loadedAt && Date.now() - loadedAt > 15000) load(true);
         if (stack.zones.length > 1) stack.focus(true);
         else status.setFocused(true);
         var z = stack.current();

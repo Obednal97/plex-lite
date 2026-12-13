@@ -12,6 +12,9 @@
 .t-lib.t-mode-rec.t-has-hero .t-lib-chips { position: absolute; left: 0; right: 0; top: var(--t-chips-top); margin-top: -4px; }
 .t-lib:not(.t-mode-rec) .t-lib-modes { padding-top: 14px; }
 .t-rec-status:empty { display: none; }
+/* a library pushed from Settings: Back and its name in place of the logo */
+.t-top-left { display: flex; align-items: center; min-width: 0; }
+.t-top-left .t-top-title { margin: 0 12px; font-size: 22px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---- Hero -------------------------------------------------------------------------------------- */
 

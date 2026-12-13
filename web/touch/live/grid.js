@@ -16,12 +16,15 @@
   const X = PL.touchLiveLogic;
   const LV = T.live;
 
-  const HOURS = 24;    // the guide runs this far from the half hour it opened in
+  const HOURS = 24;    // the guide runs this far from where it starts (startAt)
   const OVER = 6;      // rows built beyond the view each way
   const PAD = 3600;    // and an hour of programmes either side of the view
   const STEP = 3600;   // the hours built change in whole hours
   const MIN_TEXT = 26; // narrower cells are drawn without text
   const STICK_W = 150; // wider ones keep their title in view while they scroll off to the left
+  // The guide starts at the half hour at least 20 minutes back: what is on now is never cut to a
+  // sliver at the left edge (opened at 22:04 it starts at 21:30), and the now chip clears the column.
+  const startAt = (t) => L.floorTo(t - 20 * 60, L.HALF_HOUR);
 
   class Grid {
     // opts: {onTap(c, a, i), onHold(c, a, i), onChannel(c, i), onChannelHold(c, i)}
@@ -29,7 +32,7 @@
       this.opts = opts;
       this.list = [];
       this.rows = new Map(); // index -> {c, list, key, row, ch}
-      this.origin = L.floorTo(LV.now(), L.HALF_HOUR);
+      this.origin = startAt(LV.now());
       this.ruler = h('div.t-lv-ruler', { 'aria-hidden': 'true' });
       this.corner = h('div.t-lv-corner');
       this.ticks = h('div.t-lv-ticks');
@@ -138,7 +141,7 @@
       this.ticks.replaceChildren();
       const t0 = LV.now();
       X.ticks(this.origin, HOURS, this.pps).forEach((k, i) => {
-        if (i === 0) return; // the half hour the guide opened in sits under the column's edge
+        if (i === 0) return; // the half hour the guide starts at sits under the column's edge
         const day = L.day(k.t, t0);
         const n = h('div.t-lv-tick', { text: (L.clock(k.t) === '00:00' && day !== 'Today' ? day.slice(0, 3) + ' ' : '') + L.clock(k.t) });
         n.style.left = k.x + 'px';
@@ -169,9 +172,9 @@
       this.schedule();
     }
 
-    // The guide has been open a long time: start it again at the current half hour.
+    // The guide has been open a long time: start it again from now.
     rebase() {
-      const o = L.floorTo(LV.now(), L.HALF_HOUR);
+      const o = startAt(LV.now());
       if (o === this.origin) return false;
       this.origin = o;
       this.paintRuler();

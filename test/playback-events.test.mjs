@@ -245,7 +245,7 @@ test('player: every emission point goes through Player.playback (no plugin calls
   const src = read('js/screens/player.js');
   const calls = (src.match(/this\.playback\('|self\.playback\('/g) || []).length;
   assert.equal(calls, 7, 'playing, paused, waiting, stopped (fail, stop), ended (onEnded, finishCredits)');
-  assert.match(src, /this\.playback\(manual !== true \|\| \(dur && pos \/ dur >= 0\.9\) \? 'ended' : 'stopped'\)/, 'playNext: ended from the credits');
+  assert.match(src, /var done = manual !== true \|\| this\.isDone\(pos\);\s+this\.playback\(done \? 'ended' : 'stopped'\)/, 'playNext: ended from the credits');
   assert.ok(!/plugins\.playback\(/.test(src), 'the player never dispatches itself');
   assert.match(src, /if \(!self\.scrubState\) self\.playback\('paused'\)/, 'a scrub is not a pause');
 });

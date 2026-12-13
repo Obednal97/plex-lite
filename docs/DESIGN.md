@@ -25,7 +25,15 @@ ideas, not the code:
   Watching (or On Deck) or Recently Released Episodes, an episode in a title page's episode row (a
   show's or season's episodes, an episode's "More in"), and a film in Continue Watching, play at once
   (resuming where they were left). The page is one step away on every device: hold OK, right-click or
-  "…", long-press, with Go to episode and Go to show (`PL.ui.playsOnSelect`).
+  "…", long-press, with Go to episode and Go to show (`PL.ui.playsOnSelect`). A show's quick actions
+  start with its next episode ("Play S1 · E3", from On Deck), and they never offer the page they
+  open over.
+- **Back on a scrolled screen goes to its top first** (Recommended's first row; a grid's top row in
+  the same column; Search's results back to their first row as the keyboard takes the focus), and
+  only Back at the top goes to the tab bar.
+- **Magic Remote:** while the pointer shows (`body.pointer`), the card under it takes the focus
+  without the row or the page moving under it, so the arrow keys carry on from that card. On the TV
+  (no row arrows there), choosing a card cut off at the screen's edge pages its row to it.
 - **Text never goes below 24 px** for product content (couch distance); type is a small fixed scale.
 - **Chrome is quiet:** text tabs, one white plate for focus, glass only for floating things.
 

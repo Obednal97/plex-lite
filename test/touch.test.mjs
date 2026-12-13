@@ -21,8 +21,8 @@ const L = logic();
 // values made in the vm's realm compare by structure once copied here
 const J = (v) => JSON.parse(JSON.stringify(v));
 
-test('touch: takes over below 1100 px whatever the input, and on touch tablets up to 1400', () => {
-  const w = (width, setting = 'auto', detected = 'pointer') => L.wanted({ width, setting, detected });
+test('touch: takes over below 1100 px, and on touch-first devices at any width', () => {
+  const w = (width, setting = 'auto', detected = 'pointer', tv = false) => L.wanted({ width, setting, detected, tv });
   assert.equal(w(390), true);
   assert.equal(w(820), true);
   assert.equal(w(1099), true);
@@ -30,12 +30,22 @@ test('touch: takes over below 1100 px whatever the input, and on touch tablets u
   assert.equal(w(1440), false);
   assert.equal(w(1180, 'auto', 'touch'), true); // iPad landscape
   assert.equal(w(1366, 'auto', 'touch'), true);
-  assert.equal(w(1920, 'auto', 'touch'), false); // a touch TV or big touch screen
+  assert.equal(w(1440, 'auto', 'touch'), true); // a Surface in tablet mode, a Galaxy Tab Ultra
+  assert.equal(w(1920, 'auto', 'touch'), true); // the stage can't be scrolled by touch
   assert.equal(w(1180, 'touch', 'pointer'), true); // Controls pinned to Touch
+  assert.equal(w(2560, 'touch', 'pointer'), true);
   assert.equal(w(1180, 'pointer', 'touch'), false); // pinned to Mouse & keyboard
   assert.equal(w(390, 'remote', 'touch'), false); // pinned to Remote: the TV layout everywhere
   assert.equal(w(0), false);
   assert.equal(w(undefined), false);
+});
+
+test('touch: a TV or console browser keeps the TV stage at any width (its D-pad can\'t drive the layer)', () => {
+  const w = (width, setting = 'auto', detected = 'remote') => L.wanted({ width, setting, detected, tv: true });
+  assert.equal(w(960), false); // Fire TV Silk, Google TV: 960x540 CSS px
+  assert.equal(w(1920), false);
+  assert.equal(w(960, 'auto', 'touch'), false);
+  assert.equal(w(960, 'touch'), true); // pinned to Touch: asked for
 });
 
 test('touch: phone under 600 px, tablet above; short when under 500 px tall', () => {
@@ -108,6 +118,11 @@ test('touch: quick actions follow the TV\'s menu', () => {
   assert.deepEqual(ids({ type: 'season', parentRatingKey: '3', leafCount: 2 }), ['watched', 'details', 'show']);
   // already on the title's page: no Details row
   assert.deepEqual(ids({ type: 'movie' }, { onDetails: true }), ['play', 'watched']);
+  // nor a row for the page on top: an episode on its show's page, a season on its show's, the title's own
+  assert.deepEqual(ids({ type: 'episode', ratingKey: '11', grandparentRatingKey: '9' }, { page: '9' }), ['play', 'watched', 'details']);
+  assert.deepEqual(ids({ type: 'season', ratingKey: '10', parentRatingKey: '9', leafCount: 2 }, { page: 9 }), ['watched', 'details']);
+  assert.deepEqual(ids({ type: 'episode', ratingKey: '11', grandparentRatingKey: '9' }, { page: '11' }), ['play', 'watched', 'show']);
+  assert.deepEqual(ids({ type: 'episode', ratingKey: '11', grandparentRatingKey: '9' }, { page: '5' }), ['play', 'watched', 'details', 'show']);
   assert.deepEqual(ids({ type: 'person' }), []);
   assert.deepEqual(ids(null), []);
 });

@@ -17,6 +17,8 @@
   var JUMP_RESTART_MS = 700; // server streams restart per seek, so taps this close together add up
   var HOLD_GAP_MS = 600;   // key-downs closer than this without a key-up count as a held key
   var TIMELINE_MS = 10000;
+  var STALL_MS = 20000;    // a stream that delivers nothing for this long has stopped (watchStall)
+  var START_MS = 45000;    // ...or, while it starts, has nothing to play (a slow conversion or tune)
   var CARD_STEP = 352;     // 320 px card + 32 px gap
   var ROW_VISIBLE = 5;
   var CAST_GEO = { w: 160, h: 160 }; // round people cards, as on the details page but smaller
@@ -511,6 +513,7 @@
     on('playing', function () {
       var was = self.state;
       clearTimeout(self.stallTimer);
+      self.retuned = false;
       self.setStatus(null);
       self.state = 'playing';
       self.report();
@@ -550,7 +553,10 @@
       self.checkMarkers();
       self.paintCtaLine();
     });
-    on('progress', function () { if (!self.osdHidden) self.paintBar(); });
+    on('progress', function () {
+      if (self.state === 'loading') self.watchStall(); // data is coming: a slow start, not a stall
+      if (!self.osdHidden) self.paintBar();
+    });
     on('ended', function () { self.onEnded(); });
     on('error', function () { self.onVideoError(); });
   };
@@ -1017,12 +1023,13 @@
     var media = this.full.Media && (this.full.Media[this.mediaIndex] || this.full.Media[0]);
     var part = media && media.Part && media.Part[0];
     var streams = streamsOf(this.full, this.mediaIndex);
-    var pick = function (choice, apply) {
+    var pick = function (choice) {
       return function () {
         self.closeMenu();
         if (!part) return;
         PL.plex.selectStreams(part.id, choice).then(function () {
-          apply();
+          L.markSelected(streams, choice);
+          self.keepTrack(choice);
           self.onTracksChanged();
         }, function (err) { PL.toast(PL.errorMessage(err)); });
       };
@@ -1042,24 +1049,35 @@
       var audio = streams.filter(function (s) { return s.streamType === 2; });
       return audio.map(function (s) {
         var a = L.audioLabel(s);
-        return { label: a.label, sub: a.detail, checked: !!s.selected, run: pick({ audioStreamID: s.id }, function () {
-          audio.forEach(function (x) { x.selected = x === s; });
-        }) };
+        return { label: a.label, sub: a.detail, checked: !!s.selected, run: pick({ audioStreamID: s.id }) };
       });
     }
     var subs = streams.filter(function (s) { return s.streamType === 3; });
-    var rows = [{ label: 'Off', checked: !subs.some(function (s) { return s.selected; }), run: pick({ subtitleStreamID: 0 }, function () {
-      subs.forEach(function (x) { x.selected = false; });
-    }) }];
+    var rows = [{ label: 'Off', checked: !subs.some(function (s) { return s.selected; }), run: pick({ subtitleStreamID: 0 }) }];
     subs.forEach(function (s) {
       rows.push({
         label: L.subtitleLabel(s), sub: L.isPictureSub(s) ? 'Picture subtitles · the server burns them in' : '', checked: !!s.selected,
-        run: pick({ subtitleStreamID: s.id }, function () { subs.forEach(function (x) { x.selected = x === s; }); }),
+        run: pick({ subtitleStreamID: s.id }),
       });
     });
     rows.push({ rule: true });
     rows.push({ label: 'Size and style', link: true, run: function () { self.menuView('size'); } });
     return rows;
+  };
+
+  // A Subtitles / Audio pick carries on to the next episodes of this show (begin(), L.carryTracks).
+  Player.prototype.keepTrack = function (choice) {
+    var f = this.full;
+    if (!f || f.type !== 'episode') return; // the next episode began meanwhile
+    var t = this.tracks && this.tracks.show === f.grandparentRatingKey ? this.tracks : { show: f.grandparentRatingKey };
+    var id = choice.audioStreamID != null ? choice.audioStreamID : choice.subtitleStreamID;
+    var s = streamsOf(f, this.mediaIndex).filter(function (x) { return x.id === id; })[0];
+    if (choice.audioStreamID != null) t.audio = s && s.languageCode;
+    else {
+      t.sub = s ? s.languageCode : '';
+      t.forced = !!(s && s.forced);
+    }
+    this.tracks = t;
   };
 
   // The web build's Quality menu (web/web-media.js): Auto, or a step kept for this route (home or
@@ -1085,6 +1103,8 @@
         : 'Now ' + W.stepLabel(q.kbps) + (q.why === 'lowered' ? ' (lowered)' : q.why === 'relay' ? ' (Plex relay)' : ''),
     }];
     W.STEPS.forEach(function (s) {
+      // a cap at or above the file sends the same stream as Original: left out unless it's the pick
+      if (s.kbps && !cap(s.kbps) && (q.auto || q.kbps !== s.kbps)) return;
       rows.push({
         label: W.stepLabel(s.kbps), checked: !q.auto && q.kbps === s.kbps, run: pick(s.kbps),
         sub: !s.kbps && media && media.bitrate ? (media.bitrate / 1000).toFixed(1) + ' Mbps' : '',
@@ -1651,8 +1671,21 @@
       self.buildControls();
       if (self.queue) self.alignQueue(full);
       else if (full.type === 'episode') self.loadQueue(full);
-      // resuming from a saved position: back up 5 s so the scene is recognisable
-      self.start(self.startOffset > 0 ? Math.max(0, self.startOffset - 5000) : 0);
+      var go = function () {
+        if (gen !== self.gen) return;
+        // resuming from a saved position: back up 5 s so the scene is recognisable
+        self.start(self.startOffset > 0 ? Math.max(0, self.startOffset - 5000) : 0);
+      };
+      // the next episode of a show plays with the subtitles and audio picked in this player
+      var t = self.tracks;
+      var streams = streamsOf(full, self.mediaIndex);
+      var choice = t && t.show === full.grandparentRatingKey ? L.carryTracks(streams, t) : null;
+      var part = choice && full.Media[self.mediaIndex].Part && full.Media[self.mediaIndex].Part[0];
+      if (part) {
+        PL.plex.selectStreams(part.id, choice).then(function () { L.markSelected(streams, choice); }, function () {}).then(go);
+      } else {
+        go();
+      }
       self.prefetchCast(full);
     }).catch(function (err) { if (gen === self.gen) self.fail(err); });
   };
@@ -1736,7 +1769,7 @@
     // A restart (seek, track change) gets a new session id, so the old one is reported stopped
     // where it was (Plex would list it as playing for minutes; seen on the TV too).
     if (!this.live && this.session && this.full && this.lastReported && this.lastReported !== 'stopped') {
-      this.report(true, 'stopped', this.position());
+      this.report(true, 'stopped', this.intendedPosition()); // after fail() the video is gone
     }
     this.rebased = false;
     clearTimeout(this.stallTimer);
@@ -1777,6 +1810,7 @@
       self.convertReason = self.mode === 'transcode' && !self.live ? self.reasonFor(part) : null;
       PL.log('play', self.mode, self.live ? 'live' : self.full.ratingKey, 'at', Math.round(offsetSec) + 's');
       if (!self.live) self.setupSubs();
+      self.watchStall();
       var p = self.video.play();
       if (p && p.catch) p.catch(function (e) { PL.warn('play() rejected', e && e.message); });
       self.startTimeline();
@@ -1784,11 +1818,14 @@
   };
 
   // The web build on Auto quality: a stream that stalls twice in a minute, or for 8 s at once (not
-  // within 5 s of a seek), restarts a step lower (web/web-media.js). Live TV, and the TV, keep their
-  // stream.
+  // within 5 s of a seek), restarts a step lower (web/web-media.js). Live TV, the TV and the lowest
+  // step keep their stream, as long as it comes back (watchStall).
   Player.prototype.onStall = function () {
     var self = this;
-    if (!PL.webMedia || this.live || !PL.webMedia.quality(PL.plex.server).auto) return;
+    if (!PL.webMedia || this.live || !PL.webMedia.quality(PL.plex.server).auto) {
+      this.watchStall();
+      return;
+    }
     var now = Date.now();
     if (now - (this.seekAt || 0) < 5000) return; // filling in after a seek
     this.stalls = (this.stalls || []).filter(function (t) { return now - t < 60000; }).concat(now);
@@ -1803,10 +1840,32 @@
     var media = this.full && this.full.Media && this.full.Media[this.mediaIndex];
     var kbps = W.lower(PL.plex.server, W.quality(PL.plex.server).kbps || (media && media.bitrate) || 20000);
     this.stalls = [];
-    if (!kbps) return; // already at the lowest step
+    if (!kbps) { // already at the lowest step
+      this.watchStall();
+      return;
+    }
     PL.log('stalled: quality down to', kbps, 'kbps');
     PL.toast('Slow connection: lowering the quality to ' + W.stepLabel(kbps));
     this.start(this.intendedPosition() * 1000);
+  };
+
+  // A stream that never starts (START_MS, re-armed while data arrives), or stops delivering (STALL_MS):
+  // a channel is tuned again (once per tune the viewer started) and a video fails (OK tries again).
+  // 'playing' disarms it; a video that moved on meanwhile (no 'playing' after its stall) is fine.
+  Player.prototype.watchStall = function () {
+    var self = this;
+    var at = this.video.currentTime;
+    clearTimeout(this.stallTimer);
+    this.stallTimer = setTimeout(function () {
+      if (self.state !== 'loading' && !(self.state === 'playing' && Math.abs(self.video.currentTime - at) < 1)) return;
+      PL.warn('stream stalled', self.state);
+      if (self.live && !self.retuned) {
+        self.tune(self.live.channel);
+        self.retuned = true;
+      } else {
+        self.fail(new Error(self.live ? 'The channel stopped' : 'The stream stopped. Check the connection to the Plex server.'));
+      }
+    }, this.state === 'loading' ? START_MS : STALL_MS);
   };
 
   // Why the server converts this stream, for the Info tab.
@@ -1905,7 +1964,10 @@
       self.subs.loadedId = stream.id;
       PL.log('subtitles', stream.codec, self.subs.cues.length, 'cues');
       self.renderSubs();
-    }, function (err) { PL.warn('subtitle load failed', err && err.message); PL.toast('Could not load these subtitles'); });
+    }, function (err) {
+      PL.warn('subtitle load failed', err && err.message);
+      if (gen === self.gen && self.subs.id === stream.id) PL.toast('Could not load these subtitles');
+    });
   };
 
   // Embedded text subtitles arrive as WebVTT segments of the HLS session; fetch the ones around
@@ -2049,6 +2111,8 @@
     var self = this;
     if (this.state === 'stopped') return;
     clearTimeout(this.channelTimer);
+    clearTimeout(this.stallTimer);
+    this.retuned = false; // each tune gets its one retune (watchStall)
     // during a CH+/CH− run live.channel already shows the target: what plays is pendingFrom
     var playing = this.pendingFrom || this.live.channel;
     this.pendingFrom = null;
@@ -2138,6 +2202,11 @@
     if (!list.length) return;
     var i = this.channelIndex();
     var next = list[((i < 0 ? 0 : i + dir) + list.length) % list.length];
+    // one channel in the list: CH+/CH− lands on the one that is on, which keeps playing
+    if (i >= 0 && next === list[i]) {
+      this.showOsd();
+      return;
+    }
     this.tuneChannel(next, 600);
   };
 
@@ -2250,6 +2319,7 @@
     this.lastJump = { from: from, at: now };
     this.hold = { dir: delta > 0 ? 1 : -1, since: now, last: now };
     this.lastSeekAt = now;
+    this.closeMenu(true); // FF / REW work from anywhere: a menu open over the bar closes
     this.showOsd('bar');
     this.seekNow(from + delta);
   };
@@ -2297,6 +2367,7 @@
     this.lastSeekAt = now;
     var s = this.scrubState;
     s.target = PL.clamp(s.target + dir * delta, 0, Math.max(0, this.durationSec() - 5));
+    this.closeMenu(true);
     this.showOsd('bar');
     this.paintSoon();
   };
@@ -2525,15 +2596,16 @@
     st.creditsHandled = true;
     var next = this.nextItem();
     var auto = setting('autoSkipCredits', false);
-    // auto-skip without a credits marker: the next episode plays at the real end (onEnded)
-    if (auto && m.creditsFromMarker) this.showPill('credits', 'Skip Credits', m.creditsStart, null, 0, true);
+    // auto-skip moves on to a next episode: without a credits marker it plays at the real end
+    // (onEnded); a film or a last episode keeps its credits and the plain Skip Credits pill
+    if (auto && next && m.creditsFromMarker) this.showPill('credits', 'Skip Credits', m.creditsStart, null, 0, true);
     else if (next && !auto) this.showUpNext(next);
     else if (!next && m.creditsFromMarker) this.showPill('credits', 'Skip Credits', m.creditsStart, null, 0);
   };
 
   Player.prototype.finishCredits = function () {
     this.playback('ended');
-    if (this.full) PL.plex.setWatched(this.full.ratingKey, true).catch(function () {});
+    this.reportDone(); // (stop() then has nothing to add)
     this.exit();
   };
 
@@ -2586,10 +2658,18 @@
 
   // ---- Ending, errors, next episode -----------------------------------------------------------
 
-  Player.prototype.markWatchedIfDone = function (pos) {
+  // Watched: past 90%, or into the end credits a marker gives (reportDone).
+  Player.prototype.isDone = function (pos) {
     var dur = this.durationSec();
-    if (this.live || !this.full || !dur || pos / dur < 0.9) return;
-    PL.plex.setWatched(this.full.ratingKey, true).catch(function () {});
+    var m = this.markers;
+    return !this.live && !!this.full && dur > 0 && (pos / dur >= 0.9 || !!(m && m.creditsFromMarker && pos >= m.creditsStart));
+  };
+
+  // A finished title: its last report at the full length (no resume point at the credits), and a
+  // scrobble, since the server doesn't count that report alone as watched (PMS 1.43, 2026-12-13).
+  Player.prototype.reportDone = function () {
+    this.report(true, 'stopped', this.durationSec());
+    if (this.full) PL.plex.setWatched(this.full.ratingKey, true).catch(function () {});
   };
 
   Player.prototype.nextItem = function () {
@@ -2604,8 +2684,7 @@
     }
     var dur = this.durationSec();
     this.playback('ended');
-    this.report(true, 'stopped');
-    this.markWatchedIfDone(dur);
+    this.report(true, 'stopped', dur);
     this.stopTranscode();
     clearInterval(this.timelineTimer);
     this.state = 'ended';
@@ -2655,15 +2734,40 @@
     this.ecCount.textContent = '';
     this.ecGlider.invalidate(); // the buttons' widths follow their labels
     this.ecNext.classList.toggle('counting', countdown);
-    this.ecLine.classList.remove('run');
+    var line = this.ecLine;
+    line.classList.remove('run');
     this.paintZone();
     if (!countdown) return;
-    void this.ecLine.offsetWidth; // restart the line's transition from full
-    this.ecLine.classList.add('run');
+    var held = null;
     var tick = function () {
+      // it counts while the card is in sight over a running video (or the video has ended): paused,
+      // scrubbing, loading, or under a menu or tab (CSS hides it there) it waits
+      var hold = self.state !== 'ended' && (self.state !== 'playing' || !!self.scrubState ||
+        self.el.classList.contains('menu-open') || self.el.classList.contains('tab-open'));
+      if (hold && held) { // still waiting: nothing to repaint
+        self.upnextTimer = setTimeout(tick, 250);
+        return;
+      }
       self.ecCount.textContent = 'in ' + left;
       self.ecGlider.invalidate();
       self.paintCta();
+      if (hold !== held) {
+        // the line stops where the count is, and runs out with it from there
+        held = hold;
+        line.classList.remove('run');
+        line.style.transitionDuration = '';
+        line.style.transform = 'scaleX(' + left / 10 + ')';
+        if (!hold) {
+          void line.offsetWidth;
+          line.style.transform = '';
+          line.style.transitionDuration = left + 's';
+          line.classList.add('run');
+        }
+      }
+      if (hold) {
+        self.upnextTimer = setTimeout(tick, 250);
+        return;
+      }
       if (left-- <= 0) {
         self.playNext();
         return;
@@ -2682,7 +2786,7 @@
   };
 
   // manual: the Next episode icon or an Episodes card, which can be pressed anywhere in the episode
-  // (it only counts as watched past 90%); otherwise we are in the credits and it counts as watched.
+  // (it counts as watched once done: isDone); otherwise we are in the credits and it counts as watched.
   // pick: the episode to play (default: the next one in the queue).
   Player.prototype.playNext = function (manual, pick) {
     var next = pick || this.upnextNext || this.nextItem();
@@ -2698,13 +2802,12 @@
     if (this.state !== 'ended') {
       var pos = this.intendedPosition();
       // from the credits (or past 90%) the old item ended; a jump earlier in it stopped it
-      var dur = this.durationSec();
-      this.playback(manual !== true || (dur && pos / dur >= 0.9) ? 'ended' : 'stopped');
+      var done = manual !== true || this.isDone(pos);
+      this.playback(done ? 'ended' : 'stopped');
       this.gen++;
       clearInterval(this.timelineTimer);
-      this.report(true, 'stopped', pos);
-      if (manual === true) this.markWatchedIfDone(pos);
-      else if (this.full) PL.plex.setWatched(this.full.ratingKey, true).catch(function () {});
+      if (done) this.reportDone();
+      else this.report(true, 'stopped', pos);
       this.teardownVideo();
       this.stopTranscode();
       PL.log(manual === true ? 'next episode (button) at' : 'next episode from credits at', Math.round(pos) + 's');
@@ -2720,13 +2823,17 @@
     this.mode = null;
     this.base = 0;
     this.lastOffsetSec = 0;
-    var qi = this.queue ? indexOfKey(this.queue.items, next.ratingKey) : -1;
-    if (qi >= 0) this.queue.index = qi;
-    else this.queue = null; // an episode outside the queue: begin() makes a new one
+    var q = this.queue;
+    var qi = q ? indexOfKey(q.items, next.ratingKey) : -1;
+    // an episode outside the queue, or the last of the player's own window of it (the server
+    // answers ~20 items): begin() makes a new one from there. A queue it was given (a shuffle)
+    // plays out as it is.
+    if (qi >= 0 && (qi < q.items.length - 1 || q.id)) q.index = qi;
+    else this.queue = null;
     this.item = next;
     this.full = null;
     this.retried = false;
-    this.startOffset = pick && pick.viewOffset ? pick.viewOffset : 0;
+    this.startOffset = next.viewOffset || 0; // its own resume point (an Episodes pick, or Up Next)
     this.state = 'idle';
     this.iconIndex = 0;
     this.tabIndex = 0;
@@ -2754,14 +2861,17 @@
   Player.prototype.fail = function (err) {
     PL.warn('playback failed', err && err.message);
     this.playback('stopped');
+    if (!this.live) this.lastOffsetSec = this.intendedPosition(); // where OK tries again, and Back saves
     this.state = 'error';
     clearTimeout(this.jumpTimer);
+    clearTimeout(this.stallTimer);
     this.jumpTarget = null;
     this.endScrub();
     clearInterval(this.timelineTimer);
     this.teardownVideo();
     this.stopTranscode();
-    this.setStatus(PL.errorMessage(err) + (this.live ? '  ·  Choose another channel, or press ' + PL.keyLabel('Back') : '  ·  Press ' + PL.keyLabel('Back') + ' to return'), false);
+    // OK tries again (a channel: the banner's retry; a title: where it stopped)
+    this.setStatus(PL.errorMessage(err) + '  ·  Press ' + PL.keyLabel('OK') + ' to try again, or ' + PL.keyLabel('Back') + ' to return', false);
     if (!this.live) PL.toast(PL.errorMessage(err)); // live: the banner stays up and says so
     if (this.live) this.releaseLive();
     if (this.liveOsd) this.liveOsd.onState();
@@ -2816,18 +2926,20 @@
     this.showSubText('');
     this.hideUpNext();
     this.hidePill();
-    if (wasPlaying) {
-      this.report(true, 'stopped', pos);
-      this.markWatchedIfDone(pos);
-    }
+    if (wasPlaying && this.isDone(pos)) this.reportDone();
+    else if (wasPlaying) this.report(true, 'stopped', pos);
     this.state = 'stopped';
     this.teardownVideo();
     this.stopTranscode();
     this.releaseLive();
     if (this.liveOsd) {
       this.liveOsd.destroy();
-      // the guide focuses the channel that was on
-      if (PL.liveGuide && this.live.channel) PL.liveGuide.watching = this.live.channel.identifier;
+      // the guide focuses the channel that was on, and the next channel's player can go back to it
+      // (the one playing: not a channel still tuning, or the target of a CH+/CH− run)
+      var G = PL.liveGuide;
+      var on = this.liveTuned ? this.pendingFrom || this.live.channel : this.lastChannel;
+      if (G && this.live.channel) G.watching = this.live.channel.identifier;
+      if (G && on) G.lastChannel = on;
     }
   };
 
@@ -2903,7 +3015,14 @@
       return true;
     }
     if (code === K.STOP) { this.exit(); return true; }
-    if (this.state === 'error') return true;
+    if (this.state === 'error') {
+      // OK tries again where it stopped (an item that never loaded: from the start)
+      if (code === K.ENTER && !held) {
+        if (this.full) this.start(this.intendedPosition() * 1000);
+        else this.begin();
+      }
+      return true;
+    }
 
     // media keys work the same whether the controls are up or not
     switch (code) {

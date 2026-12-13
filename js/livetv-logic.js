@@ -341,6 +341,7 @@
   //   zone     in the banner: 'bar' | 'icons'
   //   canSeek  the TV exposes a buffer to seek in
   //   playing  a stream is playing or paused (not tuning, not failed)
+  //   failed   the tune or the stream failed: OK tries the channel again
   // Returns an action name for LiveOsd.act, or null.
   L.liveKey = function (c, key) {
     if (c.view === 'guide') {
@@ -350,16 +351,16 @@
       if (key === 'back') return 'exit';
       if (key === 'up' || key === 'down') return 'guide-open';
       if ((key === 'left' || key === 'right') && c.canSeek) return key === 'left' ? 'jump-back' : 'jump-fwd';
-      return 'banner';
+      return key === 'ok' && c.failed ? 'retry' : 'banner';
     }
-    // the banner
-    if (key === 'back') return 'hide';
+    // the banner: it stays up while tuning or failed, so Back leaves rather than just hiding it
+    if (key === 'back') return c.playing ? 'hide' : 'exit';
     if (c.zone === 'icons') {
       return { left: 'icon-prev', right: 'icon-next', ok: 'icon-press', down: 'zone-bar', up: null }[key] || null;
     }
     if (key === 'up') return c.hasIcons ? 'zone-icons' : null;
     if (key === 'down') return 'guide-open';
-    if (key === 'ok') return c.playing ? 'toggle-pause' : null;
+    if (key === 'ok') return c.playing ? 'toggle-pause' : c.failed ? 'retry' : null;
     if ((key === 'left' || key === 'right') && c.canSeek) return key === 'left' ? 'jump-back' : 'jump-fwd';
     return null;
   };

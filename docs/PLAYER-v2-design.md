@@ -93,19 +93,33 @@ which swaps the list for Small / Medium / Large (stored like other settings). Au
 left. It is focused: OK presses it. If the controls are called up during the segment, the pill stays, moves up to
 sit above the round icons, and keeps focus until the person moves away from it. With auto-skip on, the line
 counts down 5 s of playback instead and then the pill skips (Plex's markers start a few seconds early); Back
-cancels the countdown.
+cancels the countdown. Auto-skip credits only moves on to a next episode: a film or a show's last episode keeps
+its credits and the plain Skip Credits pill.
 
 **End of episode (board 4):** at the credits marker (else the last 30 s) of an episode that has a next one:
 bottom-right radial scrim; "UP NEXT · S1 E2", the next title (40 px/700), its runtime, and a 320×180 thumbnail; below,
 "Watch Credits" (glass) and "▶ Next Episode in 8" (white, focused, teal countdown line). Countdown length: keep the
-existing setting. Watch Credits or Back dismisses it and keeps playing. Movies and last episodes keep "Skip Credits".
+existing setting. The countdown runs only while the card is in sight over a playing video (or after the video has
+ended): paused, scrubbing, restarting, or under a menu or tab it waits, its line stopped where the count is.
+Watch Credits or Back dismisses it and keeps playing. Movies and last episodes keep "Skip Credits". The next
+episode starts from its own resume point, with the subtitles and audio picked in this player (by language,
+for the same show).
+
+**Watched:** past 90% of the runtime, or into the end credits a marker gives. The last report for a finished item
+goes out at its full length (no resume point left at the credits), with a scrobble: the server doesn't mark an item
+watched from that report alone (checked on PMS 1.43). Leaving, Skip Credits, the Next episode icon and the media Next key all follow this one rule.
+
+**Errors:** a stream that stops delivering for 20 s, or that gets no data for 45 s while starting (a slow server
+conversion keeps it waiting while data arrives), fails with a message (a Live TV channel is tuned again once first,
+once per tune). OK on the error tries again where it stopped; Back leaves and saves that point.
+A binge that reaches the end of the play queue's window (the server sends about 20 items) asks for a new one.
 
 ## Remote
 
 | State | Key | Does |
 |---|---|---|
 | Watching, controls hidden | Left / Right | show controls **and** jump −10 s / +30 s (hold: as on the bar) |
-| | Up / Down / OK | show controls, focus on the bar (OK does not pause here) |
+| | Up / Down / OK | show controls, focus on the bar (OK does not pause here; paused, OK plays) |
 | | OK during intro/credits | press Skip |
 | | Play/Pause (any time) | toggle |
 | Bar focused, playing | Left / Right | jump −10 s / +30 s at once (repeat adds up; a server stream restarts once, 0.7 s after the last tap, and takes taps while it restarts) |
@@ -114,7 +128,7 @@ existing setting. Watch Credits or Back dismisses it and keeps playing. Movies a
 | Bar focused, paused | Left / Right (and hold) | move the scrub target with preview; OK jumps and plays; Back returns |
 | | Up | round icons · Down: tabs |
 | Icons | Left / Right | between icons · OK opens its menu · Down: back to the bar |
-| Menu open | Up / Down, OK | choose (closes the menu) · Back closes it |
+| Menu open | Up / Down, OK | choose (closes the menu) · Back closes it · FF / REW close it and seek |
 | Tabs | Left / Right | switch tab · Down: into the cards · OK on a chapter seeks there, on an episode plays it · Up / Back: back to the bar |
 | Any | Back | close the innermost thing; with only the controls up, hide them; with nothing up, leave the player |
 

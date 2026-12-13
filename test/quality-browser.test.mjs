@@ -82,8 +82,9 @@ test('browser: stalls lower the quality, the Quality menu picks one', { skip: !R
     // the menu: Auto checked and says it was lowered; a pick restarts at that step and is kept
     const rows = await top(() => { const p = PL.app.top(); p.showOsd(); p.openMenu('quality'); return p.menu.rows.map((r) => [r.label, r.sub || '', !!r.checked]); });
     assert.deepEqual(rows[0], ['Auto', 'Now ' + (await top((k) => PL.webMedia.stepLabel(k), asked[2][0])) + ' (lowered)', true]);
-    assert.deepEqual(rows.slice(1).map((r) => r[0]), ['Original', '1080p · 8 Mbps', '720p · 4 Mbps', '480p · 2 Mbps', 'Low · 1 Mbps']);
-    await top(() => { const p = PL.app.top(); p.menu.index = 3; p.pressMenu(); }); // 720p · 4 Mbps
+    // (1080p 8 Mbps is left out: a cap above this file's bitrate would send the same stream)
+    assert.deepEqual(rows.slice(1).map((r) => r[0]), ['Original', '720p · 4 Mbps', '480p · 2 Mbps', 'Low · 1 Mbps']);
+    await top(() => { const p = PL.app.top(); p.menu.index = 2; p.pressMenu(); }); // 720p · 4 Mbps
     await asks(4);
     await waitPlaying();
     assert.deepEqual(asked[3], [4000, 0]);
@@ -99,12 +100,11 @@ test('browser: stalls lower the quality, the Quality menu picks one', { skip: !R
     await waitPlaying();
     assert.deepEqual(asked[4], [200000, 1]);
     assert.equal(await top(() => localStorage.getItem('pl.quality.lan')), null);
-    // a cap above the file's bitrate (1080p 8 Mbps over a smaller file) sends the same stream: no restart
-    await top(() => { const p = PL.app.top(); p.openMenu('quality'); p.menu.index = 2; p.pressMenu(); });
-    await page.waitForTimeout(800);
-    assert.equal(asked.length, 5);
-    assert.equal(await top(() => localStorage.getItem('pl.quality.lan')), '8000');
-    await top(() => { const p = PL.app.top(); p.openMenu('quality'); p.menu.index = 0; p.pressMenu(); });
+    // a cap above the file's bitrate kept from another title (8 Mbps) is listed while it's the pick and
+    // sends the same stream: no restart going back to Auto
+    await top(() => localStorage.setItem('pl.quality.lan', '8000'));
+    assert.deepEqual(await top(() => { const p = PL.app.top(); p.openMenu('quality'); return p.menu.rows.filter((r) => r.checked).map((r) => r.label); }), ['1080p · 8 Mbps']);
+    await top(() => { const p = PL.app.top(); p.menu.index = 0; p.pressMenu(); });
     await page.waitForTimeout(800);
     assert.equal(asked.length, 5);
     // buffering right after a seek isn't a stall

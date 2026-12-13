@@ -23,6 +23,8 @@
   overflow-x: clip;
 }
 .t-lv-wall .t-lv-canvas, .t-lv-empty .t-lv-canvas { width: auto !important; }
+/* the guide's channel column is wider by the notch (below): so is its canvas */
+.t-lv:not(.t-lv-wall):not(.t-lv-empty) .t-lv-canvas { padding-right: var(--t-safe-l); }
 
 /* the header and anything page-wide scroll away upwards but never sideways */
 .t-lv-head, .t-lv-pane { position: sticky; left: 0; width: var(--lv-w); z-index: 6; }
@@ -69,7 +71,8 @@
   box-shadow: 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 .t-lv-corner {
-  position: sticky; left: 0; z-index: 2; flex: none; width: var(--lv-col); height: 100%; box-sizing: border-box; padding-left: 14px;
+  position: sticky; left: 0; z-index: 2; flex: none; width: calc(var(--lv-col) + var(--t-safe-l)); height: 100%; box-sizing: border-box;
+  padding-left: calc(14px + var(--t-safe-l));
   display: flex; align-items: center; background: var(--t-ground); font-size: 12px; font-weight: 700; color: var(--t-text-2);
 }
 .t-lv-ticks { position: relative; flex: none; height: 100%; }
@@ -89,11 +92,12 @@
 
 .t-lv-body { position: relative; display: flex; margin-top: 6px; }
 .t-lv-wall .t-lv-ruler, .t-lv-wall .t-lv-body, .t-lv-empty .t-lv-ruler, .t-lv-empty .t-lv-body { display: none; }
-.t-lv-chans { position: sticky; left: 0; z-index: 4; flex: none; width: var(--lv-col); background: var(--t-ground); }
+/* the column (and the corner above it) clear the notch of a phone on its side */
+.t-lv-chans { position: sticky; left: 0; z-index: 4; flex: none; width: calc(var(--lv-col) + var(--t-safe-l)); background: var(--t-ground); }
 .t-lv-progs { position: relative; flex: none; }
 .t-lv-ch, .t-lv-row { position: absolute; left: 0; top: 0; }
 .t-lv-ch {
-  width: var(--lv-col); height: var(--lv-cell); display: flex; flex-direction: column; align-items: center; justify-content: center;
+  left: var(--t-safe-l); width: var(--lv-col); height: var(--lv-cell); display: flex; flex-direction: column; align-items: center; justify-content: center;
   user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: pointer;
 }
 .t-lv-ch:active .t-lv-plate { transform: scale(0.94); }

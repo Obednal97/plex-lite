@@ -386,10 +386,11 @@
     PL.app.replaceTop(screens.player(target, { offset: target.viewOffset || 0 }));
   };
 
+  // The title's page takes this screen's place too, so Back from it returns to the library.
   SurpriseScreen.prototype.details = function () {
     if (!this.pick || this.spinning) return;
     this.stopCountdown();
-    PL.app.push(screens.details(this.pick.item));
+    PL.app.replaceTop(screens.details(this.pick.item));
   };
 
   SurpriseScreen.prototype.show = function () {
