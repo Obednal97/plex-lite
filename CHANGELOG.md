@@ -18,6 +18,11 @@ releases are fixes only.
 
 ### Changed
 
+- **Phones and tablets (UX review 2026-12-13).** Tapping a library tab again keeps Library or
+  Collections and only scrolls to the top. The Live TV guide starts at the half hour at least 20
+  minutes back, so what is on now is readable. Settings no longer shows Surprise Me's Autoplay
+  countdown (the phone reveal has none). Shuffle and a show's Play from the hero open the player at
+  once, inside the tap an iPhone needs to start the picture.
 - **The focus shadow moves with the card.** Moving between titles, the shadow under the focused
   card slid over 447 ms while the card lifted over 326 ms, so it trailed behind and caught up. It now
   travels on the card's timing, and glides along on key repeat.
@@ -307,6 +312,15 @@ releases are fixes only.
 
 ### Fixed
 
+- **Phones and tablets (UX review 2026-12-13):** the A–Z rail stayed over the player and took taps
+  on its right edge; a long press on a collection did nothing and swallowed the tap; Recommended
+  rows jumped back to their first card after a refresh; a library opened from Settings had no Back;
+  a person's page never updated watched marks; coming back to Search popped the keyboard over the
+  results; Search's "Show in guide" could land on Live TV's own search page; a Library grid page that
+  failed stayed grey; the Library "Clear" chip was off-screen; the guide's channel column sat under
+  the notch in landscape; the player's Next episode chip had a 34 px hit area and a scrub from the
+  screen's edge could close the player (Safari's swipe back); a show page's floating Back covered the
+  title when scrolled.
 - **Live TV: a new tune waits for the one before it.** Changing channel during "Tuning…", or
   leaving and picking another channel, sent the new tune after at most 2.5 s (at once from a new
   player) while the old one, which takes 9 to 14 s on the server, still held the one tuner. Every
