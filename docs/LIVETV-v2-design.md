@@ -76,14 +76,16 @@ from the part key `/livetv/sessions/<uuid>/<id>/index.m3u8`, else "Failed to fin
 | Tab bar, filters | top 40 / 136 | filters: All · Favourites (once there is one) · Movies · Sports · News (those with matches now/next) |
 | Details | left 96, top 222, 1180 wide | eyebrow (red LIVE pill when on now, number, channel, times, teal "25 min left" or "Starts in 10 min"), 48 px title, 26 px episode/year · genres, 2-line synopsis in `--reading` |
 | Artwork | right 96, top 214, 400×225 | the programme's art, radius 14, fades in once the focus rests |
-| Ruler | top 462 | "Today"/"Tomorrow" over the channels; half hours every 353 px; a teal pill with the time at the now line |
+| Ruler | top 462 | "Today"/"Tomorrow" over the channels; half hours every 353 px (built with the cells, so as far ahead as the guide goes); a teal pill with the time at the now line |
 | Channels | left 96, 300 wide | logo on a light plate (dark until the logo loads), number 26/700, name 22; a teal ★ for favourites; the focused row's number and name light up |
-| Grid | x 412–1824, top 506, rows 84 apart (76 px cells, 6 px gaps) | 2 hours across (11.8 px per minute), nothing before the current half hour; on-now cells a little lighter; cells too narrow for a word stay blank; a 2 px teal now line; a ground-coloured fade under the last row |
+| Grid | x 412–1824, top 506, rows 84 apart (76 px cells, 6 px gaps) | 2 hours across (11.8 px per minute), nothing before the current half hour; on-now cells a little lighter; a short programme's title is cut short (none under 44 px), and focused with the remote its cell widens to 360 px to name it; a 2 px teal now line; a ground-coloured fade under the last row |
 | Focus | | the focused cell is the white plate with dark text and the one soft shadow |
 | Number entry | over the artwork | a lit-glass tile: digits at 84 px with dashes for the rest, the channel it is heading for under it |
 
 A programme that started before the view keeps its title in sight (the label slides right inside its cell).
 A channel without guide data gets one long "No guide information" cell, still focusable and watchable.
+If the guide request fails but the lineup came, every channel is shown that way (a toast says the channels still
+work) and moving about asks for the guide again.
 
 Data: the lineup plus the 3-hour block on now are fetched on open; the next block follows 1.5 s later and
 more as you scroll right. Blocks are cached (`PL.liveGuide`, shared with the player), the block on now is
@@ -94,16 +96,16 @@ refetched after 30 minutes, and ended airings are dropped. The synopsis is fetch
 | Where | Key | Does |
 |---|---|---|
 | Grid | Up / Down | channel above / below, keeping the time (the programme on at that time, else the next) |
-| | Left / Right | previous / next programme; the view scrolls in half hours when the focus leaves it |
+| | Left / Right | previous / next programme; the view scrolls in half hours when the focus leaves it. Right at the end of the loaded hours asks for more and steps on when they come |
 | | CH+ / CH− | page up / down six channels |
 | | OK, Play | watch the channel (from live, whatever programme is focused) |
 | | Hold OK | Watch / Add to (Remove from) Favourites |
-| | Yellow | add / remove the channel from Favourites |
+| | Yellow | add / remove the channel from Favourites (on Favourites the focus stays on that row) |
 | | 0–9 | channel number: jumps to the row (switching to All if the channel is filtered out) |
 | | Back | back to now; again: the tab bar |
 | | Up on the first row | the filters |
 | Filters | Left / Right, OK, Down | choose, apply, into the grid · Up: the tab bar |
-| Number entry | digits / OK / Back | type / go now / cancel. Commits on its own after 2 s, or 0.35 s once no other number starts with the digits. No exact match: the nearest higher number |
+| Number entry | digits / OK / Back | type / watch it now / cancel. Jumps to the row on its own after 2 s, or 0.35 s once no other number starts with the digits. No exact match: the nearest higher number |
 | Pointer | hover / click | hover focuses a programme, click watches; click a channel plate to watch it |
 
 ## The live player
@@ -150,18 +152,19 @@ again, which starts at the live edge). Which one the TV does is measured on the 
 | | Play/Pause, Play, Pause | pause / play (pausing falls behind live) |
 | | FF / Rew | +30 / −10 s in a seekable buffer; without one FF goes live |
 | | Back | leave the player (the guide focuses the channel you were on) |
-| Banner | OK | pause / play |
+| Banner | OK | pause / play; after a failed tune, try the channel again |
 | | Up | the icons · Left/Right between them · OK presses · Down: back |
 | | Down | the mini guide |
-| | Back | hide the banner |
+| | Back | hide the banner; while tuning or failed, leave the player |
 | Mini guide | Up / Down (hold to run), CH+ / CH− | move (a page with CH) |
 | | OK | watch that channel (the guide closes, the banner shows it) |
 | | Back, Left | close |
 | | Yellow, 0–9 | favourite the focused channel · number entry |
-| Tuning / failed | every key above | still works: change channel, open the mini guide, type a number. Back leaves at once after a failed tune (the banner stays up to say why) |
+| Tuning / failed | every key above | still works: change channel, open the mini guide, type a number. The banner stays up (to say why), so Back leaves at once; OK after a failure tunes the channel again. The status line hides while the mini guide is open |
 
 Last channel = the channel that was playing before the current one (CH presses in quick succession count as one
-change). The guide remembers the channel you were watching and focuses it when you come back.
+change), also across players: back in the guide and onto another channel, Red returns to the one you left
+(`PL.liveGuide.lastChannel`, forgotten with the server). One outside the current filter switches CH+/CH− to All. The guide remembers the channel you were watching and focuses it when you come back.
 
 ## Tuner handling
 

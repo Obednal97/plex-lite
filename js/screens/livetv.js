@@ -128,7 +128,8 @@
 
     this.subnavHost = PL.el('div', 'livetv-subnav');
     el.appendChild(this.subnavHost);
-    this.paintRuler();
+    var sp = this.span();
+    this.paintRuler(sp.from, sp.to);
   };
 
   // ---- Browse: the chip row, the filter, the rail and the On now wall --------------------------------
@@ -293,10 +294,15 @@
     }));
   };
 
-  LiveTVScreen.prototype.paintRuler = function () {
+  // The ruler's half hours over [from, to]: the span the cells are built for (span()), so it has
+  // times as far ahead as the guide goes.
+  LiveTVScreen.prototype.paintRuler = function (from, to) {
+    var key = from + ':' + to + ':' + this.origin;
+    if (key === this.rulerKey) return;
+    this.rulerKey = key;
     PL.clear(this.rulerTrack);
     this.ticks = [];
-    for (var t = this.origin; t <= this.origin + 24 * 3600; t += STEP) {
+    for (var t = Math.max(from, this.origin); t <= to; t += STEP) {
       var n = PL.el('div', 'lg-tick', L.clock(t));
       PL.translate(n, (t - this.origin) * PPS, 0);
       this.rulerTrack.appendChild(n);
@@ -337,8 +343,13 @@
     }, function (err) {
       if (!self.alive) return;
       PL.warn('guide load failed', err && err.message);
-      // (Search may have loaded the lineup alone: say why the guide is empty all the same)
-      if (G.channels.length && self.list.length) return;
+      // the channels came: they can still be watched, and moving about asks for the guide again
+      if (G.channels.length) {
+        self.loaded = true;
+        self.onData();
+        PL.toast('Guide unavailable, the channels still work');
+        return;
+      }
       self.showStatus(err && err.noDvr ? err.message : 'Couldn\'t load the guide: ' + PL.errorMessage(err));
     });
   };
@@ -371,6 +382,10 @@
     this.buildChips();
     this.applyFilter(true);
     if (this.pendingOpen && this.openAt(this.pendingOpen.identifier, this.pendingOpen.t)) this.pendingOpen = null;
+    // Right at the end of the loaded hours: taken now that more have come, if the focus hasn't moved
+    var w = this.wantRight;
+    this.wantRight = null;
+    if (w && this.cur && this.cur.b === w.b && this.channel() && this.channel().identifier === w.id) this.moveTime(1);
   };
 
   // Focuses a channel at a time (switching to All when the filter hides it). False while the
@@ -402,7 +417,8 @@
     if (this.isWall()) return;
     var was = focusId || (keep && this.list[this.row] ? this.list[this.row].identifier : null);
     this.list = G.channelsFor(this.sel);
-    var idx = 0;
+    // the focused channel left the filter (a favourite removed on Favourites): the row it was on
+    var idx = keep ? Math.max(0, Math.min(this.row, this.list.length - 1)) : 0;
     if (was) for (var i = 0; i < this.list.length; i++) if (this.list[i].identifier === was) { idx = i; break; }
     if (!keep) {
       this.anchor = t;
@@ -479,9 +495,10 @@
       var i = Number(k);
       if (i < lo || i > hi || self.rows[k].channel !== self.list[i]) self.dropRow(k);
     });
-    var bucket = this.origin + L.floorTo(this.start - this.origin, BUCKET);
-    var from = bucket - 3600;
-    var to = bucket + BUCKET + SPAN + 3600;
+    var sp = this.span();
+    var from = sp.from;
+    var to = sp.to;
+    this.paintRuler(from, to);
     for (var i = lo; i <= hi; i++) {
       var r = this.rows[i] || this.makeRow(i);
       var list = G.list(r.channel.identifier);
@@ -491,6 +508,12 @@
     }
     this.paintFocus();
     G.ensure(this.start, this.start + SPAN + 3600).catch(function () {});
+  };
+
+  // What cells and ruler ticks are built for: the view's bucket and an hour either side.
+  LiveTVScreen.prototype.span = function () {
+    var bucket = this.origin + L.floorTo(this.start - this.origin, BUCKET);
+    return { from: bucket - 3600, to: bucket + BUCKET + SPAN + 3600 };
   };
 
   LiveTVScreen.prototype.makeRow = function (i) {
@@ -530,11 +553,11 @@
     var add = function (a, text, cls) {
       var box = L.cell(a, origin, origin, PPS, GAP);
       if (box.w < 2) return;
-      var n = PL.el('div', 'lg-cell' + (cls ? ' ' + cls : ''));
+      // a short programme: its title cut short (none at all when tiny); focused, it widens to show it
+      var n = PL.el('div', 'lg-cell' + (cls ? ' ' + cls : '') + (box.w < 110 ? ' narrow' : '') + (box.w < 44 ? ' tiny' : ''));
       n.style.width = Math.round(box.w) + 'px';
       PL.translate(n, box.x, 0);
-      // too narrow for a word: left blank (the details above name it when focused)
-      var label = PL.el('div', 'lg-label', box.w >= 110 ? text : '');
+      var label = PL.el('div', 'lg-label', text);
       n.appendChild(label);
       if (a.b <= t && t < a.e) n.classList.add('on-now');
       n.addEventListener('mouseenter', function () { if (pointing()) self.pointAt(idx, a, false); });
@@ -692,7 +715,10 @@
     var i = list.indexOf(this.cur);
     var next = list[i + dir];
     if (!next || next.e <= t) {
-      if (dir > 0) G.ensure(this.cur.e, this.cur.e + 3 * 3600).catch(function () {});
+      if (dir > 0) {
+        this.wantRight = { id: c.identifier, b: this.cur.b };
+        G.ensure(this.cur.e, this.cur.e + 3 * 3600).catch(function () {});
+      }
       // nothing earlier: Left opens the Browse rail
       else if (!this.repeat) this.openRail();
       return;
@@ -798,13 +824,14 @@
     return true;
   };
 
+  // Focuses the channel typed; true when it did.
   LiveTVScreen.prototype.commitEntry = function () {
     var e = this.entry;
-    if (!e) return;
+    if (!e) return false;
     var all = G.channels;
     var m = L.matchNumber(all.map(function (c) { return c.vcn; }), e.digits);
     this.cancelEntry();
-    if (!m || !this.alive) return;
+    if (!m || !this.alive) return false;
     var target = all[m.index];
     var inList = this.list.indexOf(target) !== -1;
     this.anchor = now();
@@ -814,11 +841,12 @@
     if (!inList) {
       this.setSel({ base: 'all' }, target.identifier);
       this.focusArea('grid');
-      return;
+      return true;
     }
     this.row = this.list.indexOf(target);
     this.refocus();
     this.render();
+    return true;
   };
 
   LiveTVScreen.prototype.key = function (code, e) {
@@ -830,7 +858,11 @@
       return true;
     }
     if (this.entry) {
-      if (code === K.ENTER) { clearTimeout(this.entry.timer); this.commitEntry(); return true; }
+      // OK watches the channel typed (the pause only jumps to it)
+      if (code === K.ENTER) {
+        if (this.commitEntry()) this.play();
+        return true;
+      }
       if (PL.isBack(code)) return this.cancelEntry();
     }
     if (code === K.BLUE) {
@@ -909,7 +941,6 @@
       if (origin !== this.origin) {
         this.origin = this.start = origin;
         G.prune();
-        this.paintRuler();
       }
       // (not under a moving focus: a rebuild costs ~190 ms on the TV)
       if (this.wall && !(this.area === 'wall' && Date.now() - (this.lastKeyAt || 0) < 8000) && this.wall.refresh()) this.buildChips();
@@ -921,7 +952,6 @@
       this.origin = origin;
       this.start = atStart ? origin : Math.max(this.start, origin);
       G.prune();
-      this.paintRuler();
       this.clearRows();
       if (this.cur && this.cur.e <= t) this.cur = null;
       if (!this.cur) {

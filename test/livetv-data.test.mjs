@@ -11,7 +11,7 @@ const here = fileURLToPath(new URL('.', import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const CHANNELS = 150; // enough shows that looking them up outlasts the next block (12 requests)
 
-function setup() {
+function setup(opts = {}) {
   const store = {};
   const requests = [];
   const grid = (from) => {
@@ -31,12 +31,13 @@ function setup() {
       server: { machineId: 'A' },
       get(path, q) {
         requests.push(path);
-        return new Promise((ok) => setTimeout(() => {
+        return new Promise((ok, fail) => setTimeout(() => {
           if (path === '/livetv/dvrs') return ok({ Dvr: [{ key: 1 }] });
           if (path === '/media/providers') return ok({ MediaProvider: [{ protocols: 'livetv', identifier: 'p' }] });
           if (path.includes('/lineups/')) {
             return ok({ Channel: Array.from({ length: CHANNELS }, (_, i) => ({ id: i + 1, vcn: i + 1, title: `ZX - Orbit ${i + 1}` })) });
           }
+          if (path.includes('/grid') && opts.failGrid) return fail(Object.assign(new Error('HTTP 500'), { status: 500 }));
           if (path.includes('/grid')) return ok(grid(Math.max(q['endsAt>'], 0)));
           if (path.includes('/metadata/')) {
             return ok({ Metadata: path.split('/metadata/')[1].split(',').map((k) => ({ ratingKey: k, Genre: [{ tag: 'Sport' }] })) });
@@ -84,4 +85,20 @@ test('a server change drops what was scheduled for the old server', async () => 
   await sleep(4500);
   assert.equal(store['livetv.cats.B'], undefined);
   assert.equal(store['livetv.cats.A'], undefined);
+});
+
+test('a failed guide request still leaves the lineup\'s channels to watch', async () => {
+  const { G } = setup({ failGrid: true });
+  let emitted = 0;
+  G.listen(() => { emitted++; });
+  await assert.rejects(G.load(), /HTTP 500/);
+  assert.equal(G.channels.length, CHANNELS);
+  assert.ok(G.lineup && emitted > 0, 'the guide screen hears about the channels');
+});
+
+test('the last channel watched is forgotten with the server', () => {
+  const { G, PL } = setup();
+  G.lastChannel = { identifier: '7', vcn: '7', title: 'Orbit 7' };
+  PL.plex.onServerChange();
+  assert.equal(G.lastChannel, null);
 });

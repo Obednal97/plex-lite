@@ -65,6 +65,11 @@
 .lg-cell.empty { background: rgba(255, 255, 255, 0.03); color: var(--text-3); font-style: italic; }
 .lg-label { padding: 0 20px; font-size: 26px; line-height: 76px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lg-cell.focused { background: var(--focus); color: var(--focus-ink); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.45); }
+/* short programmes: the title cut short (none when tiny); focused by the remote, the cell widens to name it */
+.lg-cell.narrow .lg-label { padding: 0 10px; }
+.lg-cell.tiny .lg-label { visibility: hidden; }
+body:not(.pointer) .lg-cell.narrow.focused { min-width: 360px; z-index: 1; }
+body:not(.pointer) .lg-cell.narrow.focused .lg-label { padding: 0 20px; visibility: visible; }
 .pointer .lg-cell, .pointer .lg-chan, .pointer .lmg-row { cursor: pointer; }
 
 .lg-status { position: absolute; left: 0; top: 700px; width: 1920px; text-align: center; font-size: 28px; color: var(--text-2); }
@@ -86,6 +91,9 @@
 
 .live { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; pointer-events: none; }
 .live-player.paused .player-veil { opacity: 1; }
+/* the status line (an error, "Tuning…") would run across the mini guide */
+.live-player.live-guide-open .player-status { opacity: 0; visibility: hidden; }
+.live-player.live-guide-open .player-status .spinner { animation: none; }
 
 .live-banner { position: absolute; left: 0; bottom: 0; width: 1920px; height: 0; opacity: 0; transition: opacity 250ms var(--ease); }
 .view-banner .live-banner { opacity: 1; pointer-events: auto; }

@@ -203,6 +203,13 @@ test('live remote map', () => {
   assert.equal(k({ view: 'guide' }, 'back'), 'guide-close');
   assert.equal(k({ view: 'guide' }, 'left'), 'guide-close');
   assert.equal(k({ view: 'guide' }, 'right'), null);
+  // tuning or failed: the banner can't hide, so Back leaves; after a failure OK tries again
+  assert.equal(k({ view: 'banner', playing: false }, 'back'), 'exit');
+  assert.equal(k({ view: 'banner', zone: 'icons', playing: false }, 'back'), 'exit');
+  assert.equal(k({ view: 'banner', playing: false, failed: true }, 'ok'), 'retry');
+  assert.equal(k({ view: 'none', playing: false, failed: true }, 'ok'), 'retry');
+  assert.equal(k({ view: 'banner', zone: 'icons', playing: false, failed: true }, 'ok'), 'icon-press');
+  assert.equal(k({ view: 'guide', playing: false, failed: true }, 'ok'), 'guide-tune');
 });
 
 test('guide filler is not a programme', () => {

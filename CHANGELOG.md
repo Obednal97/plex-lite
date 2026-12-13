@@ -9,6 +9,24 @@ releases are fixes only.
 
 ## [Unreleased]
 
+### Changed
+
+- **Live TV guide: OK after typing a channel number watches it.** The pause after typing still only
+  jumps to the row.
+
+### Fixed
+
+- **Live TV: Back while "Tuning…" leaves the player** on the first press (it only hid the banner).
+- **Live TV: OK after a failed tune tries the channel again**; the banner's hint says "Try again".
+- **Live TV: last channel survives going back to the guide.** Red and "Back to" return to the
+  channel you left, even from another filter.
+- **Live TV: a failed guide request no longer empties the tab.** The channels show without guide
+  data and can be watched; the guide is asked for again as you move.
+- **Live TV guide:** the time ruler no longer goes blank past 24 h; removing a favourite on
+  Favourites keeps the focus on that row; Right at the end of the loaded hours steps on when they
+  arrive; short programmes show their title cut short instead of empty boxes, and the focused one
+  widens to name it; a failed channel's message no longer runs across the mini guide.
+
 ### Added
 
 - **Web: stream quality.** The web player (laptop and phone) has a Quality button: Auto, Original,
