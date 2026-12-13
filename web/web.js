@@ -212,8 +212,8 @@
     if (code === 10009) return K.BACK; // Samsung Tizen's Return
     if (e.ctrlKey || e.metaKey || e.altKey || typingIn(e)) return code;
     if (screenTypes() && ((code >= 65 && code <= 90) || code === 32 || code === 188 || code === 190)) return code;
-    // Tab and Shift+Tab move the focus along, as Right and Left do
-    if (code === 9) return e.shiftKey ? K.LEFT : K.RIGHT;
+    // Tab and Shift+Tab move the focus along, as Right and Left do (not in the player: they seek there)
+    if (code === 9 && !(PL.app.top() && PL.app.top().video)) return e.shiftKey ? K.LEFT : K.RIGHT;
     return MAP[code] || code;
   };
 
