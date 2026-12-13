@@ -545,6 +545,15 @@
 
   // ---- Pointer (Magic Remote, phone-as-remote) ------------------------------------------------
 
+  // where the top screen's rows and grids are scrolled to (the web's wheel, below)
+  function scrolled() {
+    var s = app.top();
+    var list = s ? s.el.querySelectorAll('.vstack, .grid-inner') : [];
+    var out = '';
+    for (var i = 0; i < list.length; i++) out += list[i].style.transform;
+    return out;
+  }
+
   // In pointer mode hover shows focus (CSS) and clicks act; the keyboard focus ring is hidden so
   // there is only one highlight. Arrow keys switch back. Wheel steps between rows like Up/Down.
   var pointer = {
@@ -578,8 +587,8 @@
       var sum = { x: 0, y: 0 };
       var lastWheel = 0;
       document.addEventListener('wheel', function (e) {
+        if (PL.isWeb && e.ctrlKey) return; // a pinch or Ctrl+wheel: the browser's zoom, not a step
         e.preventDefault();
-        if (PL.isWeb && e.ctrlKey) return; // a pinch: the browser's zoom, not a step
         var now = Date.now();
         var px = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 800 : 1;
         if (!PL.isWeb || now - lastWheel > 400) sum.x = sum.y = 0; // the TV steps on each event alone
@@ -591,7 +600,15 @@
         var horizontal = Math.abs(sum.x) > Math.abs(sum.y);
         var code = horizontal ? (sum.x > 0 ? PL.KEY.RIGHT : PL.KEY.LEFT) : (sum.y > 0 ? PL.KEY.DOWN : PL.KEY.UP);
         sum.x = sum.y = 0;
-        handleKey({ keyCode: code, target: document.body, preventDefault: function () {} });
+        var step = { keyCode: code, target: document.body, preventDefault: function () {} };
+        // the web: from the tab bar a notch down goes on until the page moves (the tab bar, a chip row
+        // and the first row under the hero scroll nothing), at most 3 steps
+        if (PL.isWeb && code === PL.KEY.DOWN && app.tabsFocused) {
+          var was = scrolled();
+          for (var n = 0; n < 3 && scrolled() === was; n++) handleKey(step);
+          return;
+        }
+        handleKey(step);
       }, PL.isWeb ? { passive: false } : undefined); // browsers make document wheel listeners passive
     },
   };
