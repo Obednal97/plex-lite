@@ -137,6 +137,37 @@
     return !!s && !/^(srt|subrip|ass|ssa|vtt|webvtt|mov_text|tx3g|text|smi)$/i.test(String(s.codec || ''));
   };
 
+  // Subtitles / Audio picks carried on to the next episodes of a show. pick: {audio, sub, forced} by
+  // language code (sub '' = off; a missing one carries nothing). Returns the streams to select in a
+  // file ({audioStreamID, subtitleStreamID}, as PL.plex.selectStreams takes) where it differs, or null.
+  L.carryTracks = function (streams, pick) {
+    var out = null;
+    var of = function (type) { return streams.filter(function (s) { return s.streamType === type; }); };
+    var on = function (list) { return list.filter(function (s) { return s.selected; })[0] || null; };
+    var audio = of(2);
+    var a = on(audio);
+    var want = audio.filter(function (s) { return s.languageCode === pick.audio; })[0];
+    if (pick.audio && want && !(a && a.languageCode === pick.audio)) out = { audioStreamID: want.id };
+    var subs = of(3);
+    var cur = on(subs);
+    var same = subs.filter(function (s) { return s.languageCode === pick.sub; });
+    var sub = pick.sub ? same.filter(function (s) { return !!s.forced === !!pick.forced; })[0] || same[0] : null;
+    var off = pick.sub === '';
+    if (off ? cur : sub && !(cur && cur.languageCode === sub.languageCode && !!cur.forced === !!sub.forced)) {
+      out = out || {};
+      out.subtitleStreamID = sub ? sub.id : 0;
+    }
+    return out;
+  };
+
+  // Marks a selectStreams choice in the item's streams, as the server now has it.
+  L.markSelected = function (streams, choice) {
+    streams.forEach(function (s) {
+      if (s.streamType === 2 && choice.audioStreamID != null) s.selected = s.id === choice.audioStreamID;
+      if (s.streamType === 3 && choice.subtitleStreamID != null) s.selected = s.id === choice.subtitleStreamID;
+    });
+  };
+
   L.channelsLabel = function (n) {
     if (!n) return '';
     if (n === 1) return 'Mono';
@@ -234,6 +265,7 @@
       }
       if (key === 'back') return c.cta === 'pill' ? 'cta-dismiss' : 'exit';
       if (key === 'ok' && c.cta === 'pill') return 'cta-press';
+      if (key === 'ok' && c.paused && c.playable && !c.live) return 'play'; // (playing, OK only shows them)
       if (arrowLR && !c.live && c.playable) return (c.paused ? 'scrub-' : 'jump-') + dir;
       return c.cta === 'pill' ? 'show-cta' : 'show';
     }

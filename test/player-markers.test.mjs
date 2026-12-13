@@ -130,9 +130,12 @@ test('markers: auto-skip credits counts down on the Skip Credits pill, then play
   p.at(2415.27);
   assert.deepEqual(p.calls, [['next']]);
 
+  // a film or a show's last episode keeps its credits (mid- and post-credits scenes): the plain pill
   const last = player({ autoCredits: true, next: null });
-  last.at(2410.27).at(2415.27);
-  assert.deepEqual(last.calls, [['finish']], 'the last episode finishes after the countdown');
+  last.at(2410.27).at(2415.27).at(2440);
+  assert.deepEqual(last.calls, [], 'no countdown closes the last episode');
+  assert.equal(last.markerState.pill.kind, 'credits');
+  assert.equal(last.markerState.pill.autoAt, null, 'Skip Credits waits for OK');
 });
 
 test('markers: auto-skip credits waits for the real end when there is no credits marker', () => {
