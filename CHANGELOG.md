@@ -18,6 +18,10 @@ releases are fixes only.
 
 ### Changed
 
+- **Choosing an episode on a title page plays it.** A show's or season's episodes (and an episode
+  page's "More in" row) start playing, resuming where they were left, instead of opening the
+  episode's own page first. The page is still one step away: hold OK, right-click or long-press,
+  Go to episode. On every device.
 - **Web: the player reads up to 2 minutes ahead** on converted streams (was 30 s), so a short dip in
   the connection doesn't stall the picture.
 

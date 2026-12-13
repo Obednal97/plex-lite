@@ -488,8 +488,9 @@
       playBtn.classList.add('t-ep-play');
       row.appendChild(playBtn);
       if (ep.summary) row.appendChild(h('span.t-ep-sum', { text: ep.summary }));
-      row.addEventListener('click', () => T.open(ep));
-      row.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target === row) T.open(ep); });
+      // the row plays, as on the TV; its page is one step away (long-press: Go to episode)
+      row.addEventListener('click', () => play(ep, ep.viewOffset || 0));
+      row.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target === row) play(ep, ep.viewOffset || 0); });
       ui.onHold(row, () => T.menu(ep, () => reload()));
       return row;
     }
@@ -567,7 +568,7 @@
           card: (ep) => {
             const c = ui.wide(ep, {
               title: D.episodeTitle(ep), sub: D.episodeSub(ep),
-              onSelect: (x) => (x.ratingKey === f.ratingKey ? play(f, f.viewOffset || 0) : T.open(x)),
+              onSelect: (x) => { const it = x.ratingKey === f.ratingKey ? f : x; play(it, it.viewOffset || 0); }, // this one keeps its picked version
               onChange: () => reload(),
             });
             if (ep.ratingKey === f.ratingKey) c.classList.add('t-current');

@@ -22,7 +22,8 @@ ideas, not the code:
   a gentle scale and one soft shadow. No thick coloured rings.
 - **Landscape cards carry their title on the art** over a short bottom scrim.
 - **Choosing a card opens its page, except where you came to watch:** an episode in Continue
-  Watching (or On Deck) or Recently Released Episodes, and a film in Continue Watching, play at once
+  Watching (or On Deck) or Recently Released Episodes, an episode in a title page's episode row (a
+  show's or season's episodes, an episode's "More in"), and a film in Continue Watching, play at once
   (resuming where they were left). The page is one step away on every device: hold OK, right-click or
   "…", long-press, with Go to episode and Go to show (`PL.ui.playsOnSelect`).
 - **Text never goes below 24 px** for product content (couch distance); type is a small fixed scale.

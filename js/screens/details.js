@@ -430,13 +430,8 @@
       index: idx,
       cardOpts: { episodeTitles: true },
       shadow: this.shadow,
-      onSelect: function (ep) {
-        if (self.full.type === 'episode' && ep.ratingKey === self.full.ratingKey) {
-          self.play(ep, ep.viewOffset || 0);
-        } else {
-          PL.app.push(screens.details(ep));
-        }
-      },
+      // an episode plays at once; its page is one step away (hold OK: Go to episode)
+      onSelect: function (ep) { self.play(ep, ep.viewOffset || 0); },
     });
   };
 
