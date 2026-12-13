@@ -84,6 +84,25 @@ releases are fixes only.
   Watching or Recently Released Episodes, or a film in Continue Watching, starts it (resuming where it
   was left) instead of opening its page. Hold OK, right-click, "…" or a long press still offer the
   page: an episode's menu now has Go to episode and Go to show. Other rows open the page as before.
+- **Up Next starts the next episode from its own resume point**, and with the subtitles and audio
+  language picked earlier in the same player (same show).
+
+### Fixed
+
+- **Up Next no longer plays the next episode while you are paused**, scrubbing, or in a menu or tab:
+  the countdown waits and carries on when the video plays.
+- **Leaving during the end credits counts as watched** (past a credits marker, not only past 90%),
+  and finishing a title no longer leaves a resume point at the credits. Back, Skip Credits, the Next
+  episode icon and the Next key now agree.
+- **"Skip credits automatically" no longer closes a film or a show's last episode** in its credits;
+  it only moves on to a next episode.
+- **A stream that stops (or never starts) no longer spins forever**: after 20 s a channel is tuned
+  again once, a video shows an error. OK on a player error tries again where it stopped.
+- **A long binge no longer ends after about 20 episodes** (the play queue is fetched again).
+- **CH+/CH- with one channel** (one favourite) no longer retunes the channel you are watching.
+- **Fast-forward or rewind with the Subtitles menu open** closes the menu instead of leaving it stuck.
+- **Paused with the controls hidden, OK plays** (it only brought the controls back).
+- A subtitle file that fails to load after you've left or changed track no longer shows a message.
 
 ### Added
 
