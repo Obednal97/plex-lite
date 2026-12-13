@@ -2605,7 +2605,7 @@
 
   Player.prototype.finishCredits = function () {
     this.playback('ended');
-    this.reportDone(); // (stop() then has nothing to add)
+    this.report(true, 'stopped', this.durationSec()); // done (stop() then has nothing to add)
     this.exit();
   };
 
@@ -2658,18 +2658,13 @@
 
   // ---- Ending, errors, next episode -----------------------------------------------------------
 
-  // Watched: past 90%, or into the end credits a marker gives (reportDone).
+  // Watched: past 90%, or into the end credits a marker gives. Its last report then goes out at the
+  // full length, which marks it watched on the server: no separate scrobble (it counted the play
+  // twice) and no resume point left at the credits.
   Player.prototype.isDone = function (pos) {
     var dur = this.durationSec();
     var m = this.markers;
     return !this.live && !!this.full && dur > 0 && (pos / dur >= 0.9 || !!(m && m.creditsFromMarker && pos >= m.creditsStart));
-  };
-
-  // A finished title: its last report at the full length (no resume point at the credits), and a
-  // scrobble, since the server doesn't count that report alone as watched (PMS 1.43, 2026-12-13).
-  Player.prototype.reportDone = function () {
-    this.report(true, 'stopped', this.durationSec());
-    if (this.full) PL.plex.setWatched(this.full.ratingKey, true).catch(function () {});
   };
 
   Player.prototype.nextItem = function () {
@@ -2806,8 +2801,7 @@
       this.playback(done ? 'ended' : 'stopped');
       this.gen++;
       clearInterval(this.timelineTimer);
-      if (done) this.reportDone();
-      else this.report(true, 'stopped', pos);
+      this.report(true, 'stopped', done ? this.durationSec() : pos);
       this.teardownVideo();
       this.stopTranscode();
       PL.log(manual === true ? 'next episode (button) at' : 'next episode from credits at', Math.round(pos) + 's');
@@ -2926,8 +2920,7 @@
     this.showSubText('');
     this.hideUpNext();
     this.hidePill();
-    if (wasPlaying && this.isDone(pos)) this.reportDone();
-    else if (wasPlaying) this.report(true, 'stopped', pos);
+    if (wasPlaying) this.report(true, 'stopped', this.isDone(pos) ? this.durationSec() : pos);
     this.state = 'stopped';
     this.teardownVideo();
     this.stopTranscode();

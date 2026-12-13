@@ -127,7 +127,7 @@ test('player: Up Next starts the next episode from its own resume point (D5)', a
   p.exit();
 });
 
-test('player: leaving in the end credits marks it watched: one report at the full length and one scrobble', async (t) => {
+test('player: leaving in the end credits marks it watched with one report at the full length', async (t) => {
   const E = stage(t);
   const p = E.open('21');
   await run(t, 200);
@@ -135,10 +135,9 @@ test('player: leaving in the end credits marks it watched: one report at the ful
   E.calls.length = 0;
   p.exit();
   assert.deepEqual(E.timelines(), ['stopped@100000']);
-  // (the server doesn't mark it watched from the report alone)
-  assert.equal(E.calls.filter((c) => c[1] === '/:/scrobble').length, 1, 'one scrobble');
+  assert.ok(!E.calls.some((c) => c[1] === '/:/scrobble'), 'no separate scrobble');
 
-  // Skip Credits on the film: the same, not a resume point at the credits
+  // Skip Credits on the film: the same single report, not a scrobble and then a resume point
   const E2 = E;
   const q = E2.open('21');
   await run(t, 200);
@@ -147,7 +146,7 @@ test('player: leaving in the end credits marks it watched: one report at the ful
   E2.calls.length = 0;
   assert.equal(q.pressCta(), true);
   assert.deepEqual(E2.timelines(), ['stopped@100000']);
-  assert.equal(E2.calls.filter((c) => c[1] === '/:/scrobble').length, 1);
+  assert.ok(!E2.calls.some((c) => c[1] === '/:/scrobble'));
   assert.equal(q.state, 'stopped');
 
   // the Next episode icon in the credits agrees
