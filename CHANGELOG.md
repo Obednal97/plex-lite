@@ -18,6 +18,11 @@ releases are fixes only.
 
 ### Changed
 
+- **TV browsing (2026-12-13 UX round).** Back on a scrolled Recommended, Library or Collections grid
+  or Search goes to the top first (a grid keeps its column), then to the tab bar. A show's quick
+  actions (hold OK) start its next episode ("Play S1 · E3"). With the Magic Remote the focus follows
+  the pointer, so the arrows carry on from the card under it, and choosing a card cut off at the
+  screen's edge pages its row.
 - **The focus shadow moves with the card.** Moving between titles, the shadow under the focused
   card slid over 447 ms while the card lifted over 326 ms, so it trailed behind and caught up. It now
   travels on the card's timing, and glides along on key repeat.
@@ -307,6 +312,16 @@ releases are fixes only.
 
 ### Fixed
 
+- **Continue Watching after watching:** the focus stays on the show (its next episode) instead of
+  landing on another title, and the hero follows. Hold OK > Mark as watched clears the title from the
+  row at once.
+- **Grids, person pages and Search** show current watch marks when you come back, and with the
+  Unwatched filter on, a title you've watched drops out.
+- **Hold OK on a Search result** from the library index resumes a part-watched film and offers Mark
+  as unwatched for a watched one. Quick actions no longer offer the page you're on.
+- **Search:** Down from the tab bar returns to the results; an extra Backspace no longer leaves the
+  keyboard; a failed server search says so, with Try again, instead of "No results".
+- A row of four episode cards no longer slides past the margin; under 30 s left reads "Under 1m left".
 - **Live TV: a new tune waits for the one before it.** Changing channel during "Tuning…", or
   leaving and picking another channel, sent the new tune after at most 2.5 s (at once from a new
   player) while the old one, which takes 9 to 14 s on the server, still held the one tuner. Every
