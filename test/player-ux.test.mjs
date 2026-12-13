@@ -149,13 +149,15 @@ test('player: leaving in the end credits marks it watched with one report at the
   assert.ok(!E2.calls.some((c) => c[1] === '/:/scrobble'));
   assert.equal(q.state, 'stopped');
 
-  // the Next episode icon in the credits agrees
+  // the Next episode icon in the credits: the same report, and a scrobble, since the next item's
+  // report follows at once and the server then doesn't count this one (seen on the TV)
   const r = E.open('11');
   await run(t, 200);
   E.playing(r, 82);
   E.calls.length = 0;
   r.playNext(true);
   assert.deepEqual(E.timelines(), ['stopped@100000']);
+  assert.deepEqual(E.calls.filter((c) => c[1] === '/:/scrobble').map((c) => c[2].key), ['11']);
   r.exit();
 });
 

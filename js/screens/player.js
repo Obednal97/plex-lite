@@ -2802,6 +2802,9 @@
       this.gen++;
       clearInterval(this.timelineTimer);
       this.report(true, 'stopped', done ? this.durationSec() : pos);
+      // the next item's report follows at once, and the server then doesn't count this one: mark it
+      // here (leaving needs nothing more: its last report counts, isDone)
+      if (done && this.full) PL.plex.setWatched(this.full.ratingKey, true).catch(function () {});
       this.teardownVideo();
       this.stopTranscode();
       PL.log(manual === true ? 'next episode (button) at' : 'next episode from credits at', Math.round(pos) + 's');

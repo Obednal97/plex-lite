@@ -107,7 +107,9 @@ for the same show).
 
 **Watched:** past 90% of the runtime, or into the end credits a marker gives. The last report for a finished item
 goes out at its full length, which marks it watched on the server (no separate scrobble, and no resume point left at
-the credits). Leaving, Skip Credits, the Next episode icon and the media Next key all follow this one rule.
+the credits). Leaving, Skip Credits, the Next episode icon and the media Next key all follow this one rule. Moving on
+to the next item also marks it watched: that item's report follows at once, and the server then doesn't count the
+finished one (seen on the TV, PMS 1.43).
 
 **Errors:** a stream that stops delivering for 20 s, or that gets no data for 45 s while starting (a slow server
 conversion keeps it waiting while data arrives), fails with a message (a Live TV channel is tuned again once first,
