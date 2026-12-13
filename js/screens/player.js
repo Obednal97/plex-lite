@@ -14,7 +14,7 @@
   var PREVIEW_W = 464;     // preview thumbnail (with its time pill under it)
   var TIME_ONLY_W = 400;   // no preview thumbnails (the usual case): a large time and the chapter
   var OSD_HIDE_MS = 5000;
-  var JUMP_RESTART_MS = 400; // server streams restart per seek, so taps this close together add up
+  var JUMP_RESTART_MS = 700; // server streams restart per seek, so taps this close together add up
   var HOLD_GAP_MS = 600;   // key-downs closer than this without a key-up count as a held key
   var TIMELINE_MS = 10000;
   var CARD_STEP = 352;     // 320 px card + 32 px gap
@@ -518,6 +518,8 @@
       self.playback('playing');
       // a new stream or a resume brings the controls up; recovering from a stall doesn't
       if (was !== 'playing' || !self.osdHidden) self.showOsd();
+      // a stream that restarted under a scrub (a hold during the restart) waits under it
+      if (self.scrubState) v.pause();
     });
     on('pause', function () {
       if (v.ended || (self.state !== 'playing' && self.state !== 'paused')) return;
@@ -1741,6 +1743,8 @@
     this.stalls = [];
     this.teardownVideo();
     this.stopTranscode();
+    // a server stream restarting counts from its new start while it loads (seeks then add to that)
+    if (this.mode === 'transcode' && !this.live) this.base = offsetMs > 0 ? Math.floor(offsetMs / 1000) : 0;
     var gen = ++this.gen;
     // Live TV: Plex binds the tuned stream to the session id sent with the tune, so playback must
     // reuse it (a different id gets "Failed to find consumer" and no segments).
@@ -2184,8 +2188,10 @@
 
   // ---- Seeking ---------------------------------------------------------------------------------
 
+  // A server stream restarting for a seek takes seeks too: they add up and restart it once more.
   Player.prototype.canSeek = function () {
-    return !this.live && !!this.full && (this.state === 'playing' || this.state === 'paused');
+    if (this.live || !this.full) return false;
+    return this.state === 'playing' || this.state === 'paused' || (this.state === 'loading' && this.mode === 'transcode');
   };
 
   // Goes to `target` straight away. Direct play sets the video's time; while a seek is still landing
@@ -2250,7 +2256,8 @@
 
   // The paused-look scrub: holding Left/Right while playing, or Left/Right while paused. The video
   // pauses; the bar keeps the real position (teal tick) and moves a target with a preview. OK jumps
-  // there and plays, Back returns. A hold that follows a tap scrubs from before that tap.
+  // there and plays (or letting go of a hold that started while playing), Back returns. A hold that
+  // follows a tap scrubs from before that tap.
   Player.prototype.scrubBegin = function (held) {
     var now = Date.now();
     var at = this.shownPosition();
@@ -2263,7 +2270,8 @@
       real = this.position();
     }
     var playing = this.state === 'playing' && !this.video.paused;
-    this.scrubState = { real: real, target: at, wasPlaying: playing };
+    // (a stream still restarting counts as playing; it pauses under the scrub when it comes up)
+    this.scrubState = { real: real, target: at, wasPlaying: playing || this.state === 'loading', held: !!held };
     this.lastJump = null;
     if (playing) this.video.pause();
     this.paintState();
@@ -2885,9 +2893,10 @@
     // a channel: every key goes to the live controls (tuning, failed or playing alike)
     if (this.liveOsd) return this.liveOsd.key(code, held);
     var back = PL.isBack(code);
-    if (back && (this.state === 'error' || this.state === 'loading' || this.state === 'idle')) {
+    // (a server stream restarting for a seek takes keys as when playing: Back hides the controls)
+    if (back && (this.state === 'error' || this.state === 'idle' || (this.state === 'loading' && !this.canSeek()))) {
       if (held) return true;
-      // a stream restart (seek, track change) is 'loading' too: close a menu or tab before leaving
+      // a stream restart (track change) is 'loading' too: close a menu or tab before leaving
       if (this.menu) this.menuBack();
       else if (this.tabOpen() && !this.osdHidden) this.closeTab();
       else this.exit();
@@ -2995,10 +3004,15 @@
     }
   };
 
-  // Releasing Left/Right ends a hold (a scrub stays until OK or Back).
+  // Releasing Left/Right ends a hold. A hold that started while playing plays from where it got to;
+  // a scrub from paused stays until OK or Back.
   Player.prototype.keyUp = function (code) {
     delete this.held[code];
-    if ((code === K.LEFT || code === K.RIGHT || code === K.REW || code === K.FF) && this.hold) this.hold = null;
+    if ((code === K.LEFT || code === K.RIGHT || code === K.REW || code === K.FF) && this.hold) {
+      this.hold = null;
+      var s = this.scrubState;
+      if (s && s.held && s.wasPlaying) this.scrubCommit();
+    }
   };
 
   screens.player = function (item, opts) { return new Player(item, opts); };

@@ -18,6 +18,13 @@ releases are fixes only.
 
 ### Changed
 
+- **Seeking with Left/Right no longer waits for the stream.** On a stream the server converts
+  (subtitles, DTS audio, a second audio track), presses made while the stream restarted for the
+  last one were ignored, so going back a few times meant waiting after each press. Every press now
+  counts at once and the stream restarts once, at the total, about 0.7 s after the last press. Back
+  while it restarts puts the controls away instead of closing the player.
+- **Holding Left or Right seeks faster the longer it's held, and letting go plays from there**
+  (it used to stay paused until OK). Holding from paused still waits for OK.
 - **Choosing an episode on a title page plays it.** A show's or season's episodes (and an episode
   page's "More in" row) start playing, resuming where they were left, instead of opening the
   episode's own page first. The page is still one step away: hold OK, right-click or long-press,

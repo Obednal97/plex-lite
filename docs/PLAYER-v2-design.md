@@ -104,12 +104,12 @@ existing setting. Watch Credits or Back dismisses it and keeps playing. Movies a
 
 | State | Key | Does |
 |---|---|---|
-| Watching, controls hidden | Left / Right | show controls **and** jump −10 s / +30 s |
+| Watching, controls hidden | Left / Right | show controls **and** jump −10 s / +30 s (hold: as on the bar) |
 | | Up / Down / OK | show controls, focus on the bar (OK does not pause here) |
 | | OK during intro/credits | press Skip |
 | | Play/Pause (any time) | toggle |
-| Bar focused, playing | Left / Right | jump −10 s / +30 s at once (repeat adds up) |
-| | Hold Left / Right | scrub with preview (paused look); OK jumps, Back returns |
+| Bar focused, playing | Left / Right | jump −10 s / +30 s at once (repeat adds up; a server stream restarts once, 0.7 s after the last tap, and takes taps while it restarts) |
+| | Hold Left / Right | scrub with preview (paused look), faster the longer it's held; letting go plays from there, Back returns |
 | | OK | pause (controls stay) |
 | Bar focused, paused | Left / Right (and hold) | move the scrub target with preview; OK jumps and plays; Back returns |
 | | Up | round icons · Down: tabs |
