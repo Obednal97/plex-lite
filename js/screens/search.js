@@ -86,9 +86,16 @@
     this.results.style.left = -CLIP_LEFT + 'px';
     clip.appendChild(this.results);
     this.el.appendChild(clip);
-    this.status = PL.el('div', 'search-status');
-    this.el.appendChild(this.status);
     var me = this;
+    // the pointer on a result (ui.js marks the event): the results have the focus
+    clip.addEventListener('mouseover', function (e) {
+      if (!e.plZone || (me.area === 'results' && !PL.app.tabsFocused)) return;
+      PL.app.blurTabs(true);
+      me.focusResults();
+    });
+    // (grid-empty: its Try again row sits under the text)
+    this.status = new ui.Status('search-status grid-empty');
+    this.el.appendChild(this.status.el);
     this.stack = new ui.VStack(this.results, {
       top: 150,
       keep: 3,
@@ -151,7 +158,7 @@
         var ch = CHARS.charAt(r * COLS + c);
         var n = PL.el('div', 'key', ch.toUpperCase());
         n.style.cssText = 'left:' + (c * PITCH) + 'px;top:' + (r * PITCH) + 'px;width:' + KEY + 'px;height:' + KEY + 'px;line-height:' + (KEY - 2) + 'px';
-        n.addEventListener('click', this.press.bind(this, r, c));
+        n.addEventListener('click', this.click.bind(this, r, c));
         kb.appendChild(n);
         row.push(n);
       }
@@ -160,7 +167,7 @@
     this.wideNodes = WIDE.map(function (w, i) {
       var n = PL.el('div', 'key wide', w.label);
       n.style.cssText = 'left:' + (i * WIDE_PITCH) + 'px;top:' + (CHAR_ROWS * PITCH) + 'px;width:' + WIDE_W + 'px;height:' + KEY + 'px;line-height:' + (KEY - 2) + 'px';
-      n.addEventListener('click', function () { self.press(CHAR_ROWS, i * 2); });
+      n.addEventListener('click', function () { self.click(CHAR_ROWS, i * 2); });
       kb.appendChild(n);
       return n;
     });
@@ -193,6 +200,13 @@
       else this.setQuery('');
     }
     this.paintKeys();
+  };
+
+  // A click on a key also takes the focus to the keyboard (a keyboard's letters then type here).
+  SearchScreen.prototype.click = function (r, c) {
+    if (PL.app.tabsFocused) PL.app.blurTabs(true);
+    if (this.area !== 'keys') this.focusKeys();
+    this.press(r, c);
   };
 
   SearchScreen.prototype.keyboardKey = function (code) {
@@ -463,6 +477,7 @@
     var self = this;
     this.abortServer();
     var seq = ++this.seq;
+    this.serverError = null;
     // PL.http directly (not PL.plex.search) so the request can be aborted when the query changes
     var req = PL.http('GET', PL.plex.url('/hubs/search', { query: q, limit: 20, includeCollections: 0 }), { timeout: 10000 });
     this.pending = req;
@@ -475,11 +490,13 @@
       }
       self.server = self.parseServer((res && res.MediaContainer) || {});
       self.serverDone = true;
+      self.serverAt = Date.now();
       self.render();
     }, function (err) {
       if (!self.alive || seq !== self.seq || (err && err.aborted)) return;
       self.pending = null;
       self.serverDone = true;
+      self.serverError = err;
       PL.warn('server search failed', err && err.message);
       if (err && err.status === 401 && PL.plex.onUnauthorized) PL.plex.onUnauthorized(err);
       self.render();
@@ -571,10 +588,21 @@
       text = this.indexError ? 'Search is limited: ' + PL.errorMessage(this.indexError) : count ? '' : what;
     }
     else if (!count && !PL.fuzzy.ready && PL.fuzzy.isBuilding()) text = 'Indexing your library…';
+    else if (!count && this.serverDone && this.serverError) {
+      // nothing local and the server's search failed: say so, with Try again (Right from the keys)
+      var self = this;
+      this.status.error(this.serverError, function () {
+        self.focusKeys();
+        self.serverDone = false;
+        self.serverSearch(q);
+      });
+      return;
+    }
     else if (!count && this.serverDone) text = 'No results for “' + q + '”';
     else if (!count) text = 'Searching…';
-    this.status.textContent = text;
-    this.status.style.display = text ? '' : 'none';
+    if (text) this.status.set(text);
+    else this.status.hide();
+    if (this.area === 'retry') this.focusKeys();
   };
 
   // Shelves are reused per section. While the query is unchanged (the index finished, server hubs
@@ -671,20 +699,30 @@
   // the tab bar hides once the results are scrolled past their first row, like the library screens
   SearchScreen.prototype.updateHeader = function () {
     if (!this.visible || PL.app.tabsFocused) return;
-    PL.app.tabs.show(!(this.area === 'results' && this.stack.index > 0));
+    PL.app.tabs.show(!(this.area === 'results' && this.stack.laidIndex() > 0));
   };
 
+  // (or the search error's Try again, when there are no results)
   SearchScreen.prototype.focusResults = function () {
-    if (!this.stack.zones.length) return;
+    if (!this.stack.zones.length) {
+      if (!this.status.row) return;
+      this.area = 'retry';
+      this.status.setFocused(true);
+      this.paintKeys();
+      return;
+    }
     this.area = 'results';
     this.paintKeys();
     this.stack.focus(true);
   };
 
+  // The results go back to their top row, so the tab bar never comes back over scrolled rows.
   SearchScreen.prototype.focusKeys = function () {
     this.area = 'keys';
     PL.app.tabs.show(this.visible);
+    if (this.stack.laidIndex() > 0) this.stack.moveTo(0);
     this.stack.focus(false);
+    this.status.setFocused(false);
     this.shadow.hide();
     this.paintKeys();
   };
@@ -697,9 +735,15 @@
       this.type(ch);
       return true;
     }
+    // (on an empty query too: Backspace is not Back here)
     if (code === K.BACKSPACE) {
-      if (!this.query) return false;
       this.erase();
+      return true;
+    }
+    if (this.area === 'retry') {
+      if (code === K.LEFT || PL.isBack(code)) this.focusKeys();
+      else if (code === K.UP) return PL.app.focusTabs();
+      else this.status.key(code);
       return true;
     }
     if (this.area === 'results') {
@@ -736,7 +780,8 @@
     if (!this.stack.zones.length) {
       if (this.query) this.update(false);
       else this.render();
-    } else if (this.serverStale && this.query.trim()) {
+    } else if (this.query.trim() && (this.serverStale || Date.now() - (this.serverAt || 0) > 15000)) {
+      // (and after a while away: watch marks and progress may have changed)
       this.serverSearch(this.query.trim());
     }
     this.serverStale = false;
@@ -769,12 +814,15 @@
     this.paintKeys();
   };
 
+  // back where it was: the keyboard or the results' top row
   SearchScreen.prototype.focusFromTabs = function () {
-    this.focusKeys();
+    if (this.area === 'results' && this.stack.zones.length) this.focusResults();
+    else this.focusKeys();
   };
 
   SearchScreen.prototype.onTabsFocus = function () {
     this.stack.focus(false);
+    this.status.setFocused(false);
     this.shadow.hide();
     this.paintKeys();
   };

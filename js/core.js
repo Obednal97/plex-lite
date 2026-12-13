@@ -262,7 +262,8 @@ PL.fmt = {
   },
   remaining: function (item) {
     if (!item.duration || !item.viewOffset) return '';
-    return PL.fmt.duration(item.duration - item.viewOffset) + ' left';
+    var left = item.duration - item.viewOffset;
+    return (left < 30000 ? 'Under 1m' : PL.fmt.duration(left)) + ' left';
   },
 };
 
