@@ -410,7 +410,15 @@ own tab (Settings, Browse).
 
 **Long press.** `web/web.js` turns a 550 ms press into a `contextmenu` event (Android sends its own);
 `PL.touch.ui.onHold` opens the title's quick actions from it, and the click at the end of the press
-is swallowed. Every title also has a "…" button.
+is swallowed. Something with no quick actions (a collection) takes the press as a tap. Title pages
+and the hero also have a "…" button; cards and rows have only the long press (a Continue Watching
+card plays on tap, so its show's page is a long press away).
+
+**Tabs.** Tapping the tab you are on goes back to its first page, then to its top; a library tab
+keeps the view it shows (Recommended, Library or Collections). A library opened from Settings →
+Browse (more than three libraries) is pushed over Settings' tab, with Back and its name in place of
+the logo. Coming back to the Search tab with results on screen leaves the keyboard down (a second
+tap on the tab brings it up).
 
 ### Live TV on phones and tablets
 
@@ -428,6 +436,9 @@ only the screens are new.
 | `live/guide.js` | The tab's page (`PL.touch.screens.live`). |
 | `live/live.css` | Their styles. |
 
+- **Time** starts at the half hour at least 20 minutes back (opened at 22:04, 21:30), so what is on
+  now is never cut to a sliver at the left edge; on a phone on its side the channel column clears
+  the notch.
 - **The page** is one scroller that scrolls both ways. The header (search, Go to channel, the filter
   and the profile), the chips and Last watched scroll away upwards and never sideways; the time ruler
   sticks under the status bar, the channel column (logo plate and number) sticks on the left, and a
@@ -496,7 +507,9 @@ place, and nothing of the stage shows.
   player already draws. Picture in picture and AirPlay show where the browser offers them.
 - **iPhone Safari** plays server streams with its own HLS (not hls.js), with the same transcoder
   profile (H.264 in MPEG-TS, stereo AAC). Sound needs a tap: the player starts the empty video inside
-  the tap that opened it, which iOS then allows to play once the server has answered.
+  the tap that opened it, which iOS then allows to play once the server has answered. A play whose
+  episode is fetched first (Shuffle, a show's Play from the hero) opens the player in the tap all the
+  same and hands it the episode and queue when they come (`opts.pending`).
 - **Wake lock** keeps the screen on while playing (released when paused or closed).
 - **Live TV** uses the same player with the live controls' logic (js/screens/live-osd.js): the
   programme's bar with the live edge, LIVE or "−4:12" behind live, Go live, ⟲10 / 30⟳ inside the

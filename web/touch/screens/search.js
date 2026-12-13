@@ -517,8 +517,15 @@
         dropKeyboard();
         remember();
         PL.liveGuide.openAt = { identifier: c.identifier, t: t || now() };
-        if (T.tabs.some((x) => x.id === 'livetv')) T.selectTab('livetv');
-        else PL.app.push(PL.screens.livetv());
+        const tab = T.tabs.find((x) => x.id === 'livetv');
+        if (!tab) return PL.app.push(PL.screens.livetv());
+        // the guide itself, not a page left open over it (Live TV's own search)
+        while (tab.stack.length > 1) {
+          const p = tab.stack.pop();
+          if (p.destroy) p.destroy();
+          p.el.remove();
+        }
+        T.selectTab('livetv');
       },
       menu(item) {
         const G = PL.liveGuide;
@@ -811,10 +818,11 @@
       if (o.back && liveTv() && query) runTv();
       render();
       paintField();
-      // opened by a tap on the tab (not at start-up, not coming back): ready to type. iOS shows the
-      // keyboard only for a focus inside the tap's own handler, which this is.
+      // opened by a tap on the tab (not at start-up, not coming back) with nothing typed: ready to
+      // type (results already there stay clear of the keyboard; a second tap on the tab focuses).
+      // iOS shows the keyboard only for a focus inside the tap's own handler, which this is.
       const act = navigator.userActivation;
-      if (!o.back && (act ? act.isActive : !first)) input.focus({ preventScroll: true });
+      if (!o.back && !query && (act ? act.isActive : !first)) input.focus({ preventScroll: true });
     };
     page.onReselect = () => input.focus({ preventScroll: true });
     page.onHide = () => {
