@@ -86,6 +86,9 @@
 
 .live { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; pointer-events: none; }
 .live-player.paused .player-veil { opacity: 1; }
+/* the status line (an error, "Tuning…") would run across the mini guide */
+.live-player.live-guide-open .player-status { opacity: 0; visibility: hidden; }
+.live-player.live-guide-open .player-status .spinner { animation: none; }
 
 .live-banner { position: absolute; left: 0; bottom: 0; width: 1920px; height: 0; opacity: 0; transition: opacity 250ms var(--ease); }
 .view-banner .live-banner { opacity: 1; pointer-events: auto; }
