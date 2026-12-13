@@ -11,10 +11,13 @@ import vm from 'node:vm';
 const ROOT = new URL('..', import.meta.url).pathname;
 
 function logic() {
-  const ctx = { window: {} };
+  const ctx = { window: { addEventListener() {} }, console: { log() {}, warn() {} }, setTimeout, clearTimeout };
   vm.createContext(ctx);
+  vm.runInContext('var window = this.window;', ctx);
   // the page part returns at once without PL.isWeb and a touch layer: only the logic runs
-  vm.runInContext(readFileSync(join(ROOT, 'web/touch/screens/details.js'), 'utf8'), ctx, { filename: 'details.js' });
+  for (const f of ['js/core.js', 'js/plex.js', 'web/touch/screens/details.js']) {
+    vm.runInContext(readFileSync(join(ROOT, f), 'utf8'), ctx, { filename: f });
+  }
   return ctx.window.PL.touchDetailsLogic;
 }
 const D = logic();
@@ -48,13 +51,19 @@ test('details: a season plays the episode in progress, else the first unwatched,
   assert.equal(D.nextInSeason(null), null);
 });
 
-test('details: the season to open: the one asked for, else On Deck\'s, else the first', () => {
-  const seasons = [{ ratingKey: '10' }, { ratingKey: '20' }, { ratingKey: 30 }];
+test('details: the season to open: the one asked for, else On Deck\'s, else the first regular one', () => {
+  const seasons = [{ ratingKey: '10', index: 1 }, { ratingKey: '20', index: 2 }, { ratingKey: 30, index: 3 }];
   assert.equal(D.seasonIndex(seasons, '20', null), 1);
   assert.equal(D.seasonIndex(seasons, '30', { parentRatingKey: '20' }), 2);
   assert.equal(D.seasonIndex(seasons, null, { parentRatingKey: '20' }), 1);
   assert.equal(D.seasonIndex(seasons, null, null), 0);
   assert.equal(D.seasonIndex(seasons, '99', null), 0);
+  // Specials (season 0) only when the show has nothing else
+  const withSpecials = [{ ratingKey: '5', index: 0 }].concat(seasons);
+  assert.equal(D.seasonIndex(withSpecials, null, null), 1);
+  assert.equal(D.seasonIndex(withSpecials, '5', null), 0);
+  assert.equal(D.seasonIndex([{ ratingKey: '5', index: 0 }], null, null), 0);
+  assert.equal(D.seasonIndex([], null, null), 0);
 });
 
 test('details: the trailer is the primary extra, else the first trailer; films and shows only', () => {

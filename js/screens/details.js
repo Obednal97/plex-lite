@@ -142,9 +142,9 @@
     this.longPress = true;
     this.el = PL.el('div', 'details');
     this.shadow = new ui.FocusShadow();
-    this.status = PL.el('div', 'loading');
-    this.status.appendChild(ui.spinner());
-    this.el.appendChild(this.status);
+    this.status = new ui.Status();
+    this.status.set('', true);
+    this.el.appendChild(this.status.el);
     var self = this;
     this.stack = new ui.VStack(this.el, {
       top: 120,
@@ -174,12 +174,17 @@
           var want = item.type === 'season' ? item.ratingKey : null;
           var deck = PL.plex.onDeck(full);
           self.onDeck = deck || null;
-          var idx = 0;
+          var idx = Math.max(0, seasons.indexOf(PL.plex.firstSeason(seasons)));
           seasons.forEach(function (s, i) {
             if (want ? s.ratingKey === want : deck && s.ratingKey === deck.parentRatingKey) idx = i;
           });
           self.seasonIndex = idx;
-          return seasons.length ? self.episodesFor(seasons[idx]) : [];
+          if (!seasons.length) { self.showTarget = null; return null; }
+          // Play's episode may be in another season than the one shown (opened from a season, or a
+          // reload): load that one too, sharing the request when it is the same season
+          var shown = self.episodesFor(seasons[idx]);
+          var target = PL.plex.playTarget(full, seasons, function (s) { return s === seasons[idx] ? shown : self.episodesFor(s); });
+          return Promise.all([shown, target.then(function (t) { self.showTarget = t; }, function () { self.showTarget = null; })]);
         });
       }
       if (full.type === 'episode') {
@@ -201,12 +206,11 @@
     });
     return p.then(function () {
       if (!self.alive) return;
-      self.status.style.display = 'none';
+      self.status.hide();
       self.build();
     }, function (err) {
-      if (!self.alive) return;
-      PL.clear(self.status);
-      self.status.appendChild(PL.el('div', '', PL.errorMessage(err)));
+      // (a reload that fails keeps the page as it was)
+      if (self.alive && !self.stack.zones.length) self.status.error(err, function () { self.load(); });
     });
   };
 
@@ -219,13 +223,11 @@
     });
   };
 
-  // What Play does: resume/start this movie or episode, or the show's next episode.
+  // What Play does: resume/start this movie or episode, or the show's next episode (PL.plex.playTarget).
   DetailsScreen.prototype.playTarget = function () {
     var f = this.full;
     if (f.type === 'movie' || f.type === 'episode') return f;
-    if (this.onDeck) return this.onDeck;
-    var first = this.seasons && this.seasons[0] && this.seasonEpisodes[this.seasons[0].ratingKey];
-    return first && first[0] ? first[0] : null;
+    return this.showTarget || null;
   };
 
   DetailsScreen.prototype.trailer = function () {
@@ -566,6 +568,7 @@
       return;
     }
     if (this.stack.zones.length) this.stack.focus(true);
+    else this.status.setFocused(true);
     this.dimForScroll();
   };
 
@@ -580,13 +583,14 @@
     PL.app.backdrop.dim(1);
     this.visible = false;
     this.stack.focus(false);
+    this.status.setFocused(false);
     this.shadow.hide();
   };
 
   DetailsScreen.prototype.destroy = function () { this.alive = false; };
 
   DetailsScreen.prototype.key = function (code) {
-    if (!this.stack.zones.length) return false;
+    if (!this.stack.zones.length) return this.status.key(code);
     return this.stack.key(code);
   };
 

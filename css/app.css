@@ -305,6 +305,10 @@ body.fast * { transition-duration: 90ms !important; transition-timing-function: 
 @keyframes spin { to { transform: rotate(360deg); } }
 .loading { position: absolute; left: 0; top: 470px; width: 1920px; text-align: center; color: var(--text-2); }
 .loading .spinner { margin: 0 auto 24px; }
+/* a load error's Try again (ui.Status) */
+.loading .button-row, .grid-empty .button-row { position: relative; left: 0; margin-top: 28px; }
+.loading .button-row { display: inline-block; }
+.loading .btn-primary { margin-right: 0; }
 
 /* ---- Toast & perf ------------------------------------------------------------------------------- */
 

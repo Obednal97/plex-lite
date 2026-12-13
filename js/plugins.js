@@ -52,7 +52,7 @@
   plugins.register = function (def) {
     // def.web: the plugin has a browser path of its own and doesn't need its services on the web
     if (PL.isWeb && def && def.services && def.services.length && def.web !== true) {
-      plugins.unavailable.push({ id: def.id, name: def.name, reason: 'tv-service' });
+      plugins.unavailable.push({ id: def.id, name: def.name, reason: 'tv-service', services: def.services });
       return false;
     }
     var problem = !def ? 'no definition'
@@ -73,6 +73,16 @@
 
   plugins.unregister = function (id) {
     defs = defs.filter(function (d) { return d.id !== id; });
+  };
+
+  // The bundled plugins' ids and Luna services (TV-only ones too): external plugins may not take them
+  // (js/plugin-host.js).
+  plugins.bundled = function () {
+    var own = defs.filter(function (d) { return !d.external; }).concat(plugins.unavailable);
+    return {
+      ids: own.map(function (d) { return d.id; }),
+      services: [].concat.apply([], own.map(function (d) { return d.services || []; })),
+    };
   };
 
   // [{id, name, version, enabled, description}]

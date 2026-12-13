@@ -110,7 +110,8 @@
       if (p.serviceId != null && (typeof p.serviceId !== 'string' || p.serviceId.indexOf(p.id + '.') !== 0)) return 'serviceId must start with the plugin id';
       if (p.permissions.indexOf('service') === -1) return 'service plugins need the "service" permission';
     }
-    return null;
+    var host = PL.pluginHost;
+    return host && host.reserved ? host.reserved({ id: p.id, service: p.kind === 'service' ? p.serviceId || p.id + '.service' : null }) : null;
   }
 
   // A catalogue entry as the manifest the host runs with.
@@ -296,7 +297,8 @@
       if (h && h.revoke) h.revoke(id);
     };
 
-    // Removes code, grants and the plugin's own storage; service plugins are uninstalled too.
+    // Removes code, grants and the plugin's own storage (the host drops both); service plugins are
+    // uninstalled too.
     store.remove = function (id) {
       var all = store.installed();
       var rec = all[id];
@@ -305,7 +307,6 @@
       delete all[id];
       saveInstalled(all);
       storage().del('plugins.bundle.' + id);
-      storage().del('plugin.' + id);
       if (PL.log) PL.log('plugin removed', id);
       if (rec && rec.kind === 'service') {
         return luna(HBC + 'uninstall', { id: id }, 60000).then(function () { return true; }, function (e) {

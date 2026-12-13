@@ -165,12 +165,13 @@ change). The guide remembers the channel you were watching and focuses it when y
 
 ## Tuner handling
 
-`tune()` stops the old stream, releases the old tuner session (`DELETE /transcode/sessions/<uuid>`) and waits for the
-answer (at most 2.5 s, also waiting for a tune still in flight) before `POST …/tune`. Plex frees the tuner a moment
-after it answers the release, so a tune that comes back without a stream is tried again after 0.6, 1.2 and 2 s; after
-that it says "The tuner is busy. Another Plex app may be watching live TV." A tune refused with an HTTP error says
-"Couldn't tune Sports Arena. The tuner may be busy, or the channel is off air." Leaving the player releases the
-session as before. CH+/CH− presses within 600 ms tune only the last channel, and none if they end where they began.
+`tune()` stops the old stream, releases the old tuner session (`DELETE /transcode/sessions/<uuid>`) and waits for
+every tune and release sent so far to answer, from this player or one closed during "Tuning…" (at most 20 s; a tune
+takes 9 to 14 s), before `POST …/tune`. Plex frees the tuner a moment after it answers the release, so a tune that
+comes back without a stream is tried again after 0.6, 1.2 and 2 s; after that it says "The tuner is busy. Another
+Plex app may be watching live TV." A tune refused with an HTTP error says "Couldn't tune Sports Arena. The tuner may
+be busy, or the channel is off air." Leaving the player, or an error (the banner then says NO SIGNAL), releases the
+session. CH+/CH− presses within 600 ms tune only the last channel, and none if they end where they began.
 
 ## Measured on the TV (LG 65UM7100, webOS 4.5, 2026-10-27, a 350-channel lineup)
 

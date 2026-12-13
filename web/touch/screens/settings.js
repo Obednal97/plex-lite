@@ -602,12 +602,7 @@
 
   // The stage's tab bar (used again if the window gets wide): plugins may add or remove tabs.
   function refreshTabs() {
-    if (!app.tabs || !app.sections) return;
-    const current = app.tabs.tabs[app.tabs.selected];
-    app.buildTabs();
-    const ids = app.tabs.tabs.map((t) => t.id);
-    app.tabs.selected = Math.max(0, ids.indexOf(current && current.id));
-    app.tabs.paint();
+    if (app.tabs && app.sections) app.buildTabs();
   }
 
   function pluginsSheet() {

@@ -400,16 +400,25 @@
     return false;
   };
 
+  // A card stays when the same Plex item, with the same progress, is still in its place (shelves with
+  // their own makeCard show more than that, so theirs are always redrawn).
   Shelf.prototype.replaceItems = function (items, total) {
     var key = this.items[this.index] && this.items[this.index].ratingKey;
+    var old = this.items;
     this.items = items.slice();
     this.total = Math.max(total || 0, this.items.length);
     var found = -1;
     for (var i = 0; i < this.items.length; i++) if (this.items[i].ratingKey === key) { found = i; break; }
     this.index = PL.clamp(found >= 0 ? found : this.index, 0, Math.max(0, this.items.length - 1));
     var self = this;
-    Object.keys(this.nodes).forEach(function (k) { self.track.removeChild(self.nodes[k]); });
-    this.nodes = {};
+    Object.keys(this.nodes).forEach(function (k) {
+      var a = old[k];
+      var b = self.items[k];
+      if (!self.opts.makeCard && a && b && a.ratingKey != null && a.ratingKey === b.ratingKey &&
+        a.viewOffset === b.viewOffset && a.viewCount === b.viewCount && a.viewedLeafCount === b.viewedLeafCount) return;
+      self.track.removeChild(self.nodes[k]);
+      delete self.nodes[k];
+    });
     this.render();
   };
 
@@ -637,6 +646,44 @@
   };
 
   ui.ButtonRow = ButtonRow;
+
+  // What a screen shows instead of its content: a spinner, a message, or a load error with Try again.
+  // The screen passes it focus and keys while it has nothing else. cls: 'loading' (centred) by default.
+  function Status(cls) {
+    this.el = PL.el('div', cls || 'loading');
+    this.row = null;
+    this.focused = false;
+  }
+
+  Status.prototype.set = function (text, spin) {
+    PL.clear(this.el);
+    this.row = null;
+    this.el.style.display = '';
+    if (spin) this.el.appendChild(ui.spinner());
+    if (text) this.el.appendChild(PL.el('div', '', text));
+  };
+
+  Status.prototype.error = function (err, retry) {
+    var self = this;
+    this.set(PL.errorMessage(err));
+    this.row = new ButtonRow([{ label: 'Try again', kind: 'primary', icon: 'refresh', action: function () { self.set('', true); retry(); } }]);
+    this.el.appendChild(this.row.el);
+    this.row.setFocused(this.focused);
+  };
+
+  Status.prototype.hide = function () {
+    this.set();
+    this.el.style.display = 'none';
+  };
+
+  Status.prototype.setFocused = function (on) {
+    this.focused = on;
+    if (this.row) this.row.setFocused(on);
+  };
+
+  Status.prototype.key = function (code) { return !!this.row && this.row.key(code); };
+
+  ui.Status = Status;
 
   // ---- Chip row (seasons, sort options) -------------------------------------------------------
 

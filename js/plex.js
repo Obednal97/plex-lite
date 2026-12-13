@@ -538,6 +538,25 @@
     return (m.length != null ? m[0] : m) || null;
   };
 
+  // The season a show starts from: the first regular one; Specials (season 0) only when that is all.
+  plex.firstSeason = function (seasons) {
+    return seasons.filter(function (s) { return s.index > 0; })[0] || seasons[0] || null;
+  };
+
+  // What Play starts for a show (metadata from plex.metadata): On Deck, else the first season's first
+  // episode. Resolves null when there is nothing to play. A page that already has the seasons, or
+  // caches episodes, passes them (seasons; episodes(season) -> Promise<episodes>).
+  plex.playTarget = function (show, seasons, episodes) {
+    var deck = plex.onDeck(show);
+    if (deck) return Promise.resolve(deck);
+    var list = seasons ? Promise.resolve(seasons) : plex.children(show.ratingKey);
+    return list.then(function (all) {
+      var season = plex.firstSeason(all);
+      if (!season) return null;
+      return (episodes ? episodes(season) : plex.children(season.ratingKey)).then(function (eps) { return eps[0] || null; });
+    });
+  };
+
   plex.children = function (ratingKey) {
     return plex.get('/library/metadata/' + ratingKey + '/children', { excludeAllLeaves: 1 }).then(function (mc) {
       return mc.Metadata || [];

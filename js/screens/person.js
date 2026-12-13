@@ -34,14 +34,14 @@
     head.setFocused = function () {};
     head.key = function () { return false; };
 
-    var status = PL.el('div', 'grid-empty');
-    status.style.top = '420px';
+    var status = new ui.Status('grid-empty');
+    status.el.style.top = '420px';
     var stack = new ui.VStack(el, {
       top: 40,
       keep: 2,
       anchor: function (i, top, zone) { return Math.min(top, 1040 - zone.height); },
     });
-    el.appendChild(status);
+    el.appendChild(status.el);
 
     var ambient = PL.debounce(function (item) {
       if (item && visible) PL.app.backdrop.set(ui.ambient(ui.artPath(item)), 'ambient');
@@ -54,13 +54,19 @@
       p[filter] = person.id;
       return p;
     };
-    Promise.all(sections.map(function (s) {
-      return PL.plex.get('/library/sections/' + s.key + '/all', params(s)).then(function (mc) {
-        return { section: s, items: mc.Metadata || [] };
-      }, function () { return { section: s, items: [] }; });
-    })).then(function (results) {
+    function load() {
+      summary.textContent = 'Loading…';
+      Promise.all(sections.map(function (s) {
+        return PL.plex.get('/library/sections/' + s.key + '/all', params(s)).then(function (mc) {
+          return { section: s, items: mc.Metadata || [] };
+        }, function (err) { return { section: s, items: [], err: err }; });
+      })).then(render);
+    }
+
+    function render(results) {
       if (!alive) return;
       var found = results.filter(function (r) { return r.items.length; });
+      var failed = results.filter(function (r) { return r.err; })[0];
       // "15 movies · 1 show"
       summary.textContent = found.map(function (r) {
         var n = r.items.length;
@@ -68,10 +74,13 @@
         return n + ' ' + noun;
       }).join(' · ');
       if (!found.length) {
-        status.textContent = 'Nothing with ' + (person.name || 'this person') + ' in your libraries';
+        // a library that didn't answer may hold their work: that is an error, not "nothing"
+        if (failed) status.error(failed.err, load);
+        else status.set('Nothing with ' + (person.name || 'this person') + ' in your libraries');
         stack.setZones([head], 0);
         return;
       }
+      status.hide();
       var zones = [head].concat(found.map(function (r) {
         return new ui.Shelf({
           title: r.section.title,
@@ -86,7 +95,8 @@
       stack.enter();
       if (visible) stack.focus(true);
       ambient(found[0].items[0]);
-    });
+    }
+    load();
 
     return {
       el: el,
@@ -94,12 +104,13 @@
       show: function () {
         visible = true;
         if (stack.zones.length > 1) stack.focus(true);
+        else status.setFocused(true);
         var z = stack.current();
         ambient(z && z.current && z.current());
       },
-      hide: function () { visible = false; ambient.cancel(); stack.focus(false); shadow.hide(); },
+      hide: function () { visible = false; ambient.cancel(); stack.focus(false); status.setFocused(false); shadow.hide(); },
       destroy: function () { alive = false; ambient.cancel(); },
-      key: function (code) { return stack.zones.length > 1 && stack.key(code); },
+      key: function (code) { return stack.zones.length > 1 ? stack.key(code) : status.key(code); },
     };
   };
 })();

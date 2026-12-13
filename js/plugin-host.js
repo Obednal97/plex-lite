@@ -103,6 +103,24 @@
     return !!rec && !rec.denied && rec.granted.indexOf(perm) !== -1;
   }
 
+  // ---- Namespaces --------------------------------------------------------------------------------
+
+  // A plugin's data is one key under the host's own prefix: whatever its id, it can't reach a bundled
+  // plugin's keys (plugin.<id>.<key>, js/plugins.js) or the app's.
+  function dataKey(id) { return 'pluginHost.data.' + id; }
+
+  // An external plugin may not take a bundled plugin's id (it would replace it in the registry and
+  // share its on/off switch), nor have a bundled plugin's or the TV's own Luna service as its "service".
+  var SYSTEM_SERVICES = /^(com\.(webos|palm|lge|lg)|org\.webosbrew)(\.|$)/;
+  function reserved(manifest) {
+    var own = PL.plugins && PL.plugins.bundled ? PL.plugins.bundled() : { ids: [], services: [] };
+    if (own.ids.indexOf(manifest.id) !== -1) return 'id belongs to a built-in plugin';
+    var svc = manifest.service;
+    if (svc && (SYSTEM_SERVICES.test(svc) || own.services.indexOf(svc) !== -1)) return 'service id is reserved';
+    return null;
+  }
+  host.reserved = reserved;
+
   function originAllowed(rec, url) {
     var o = originOf(url);
     if (!o || !rec || rec.denied) return false;
@@ -193,12 +211,18 @@
     return out;
   }
 
-  // Anything carrying the token (it shouldn't, but URLs inside responses can) is removed.
-  function scrubToken(value, token) {
-    if (!token) return value;
+  // Anything carrying a token (it shouldn't, but URLs inside responses can) is removed: the account's
+  // and the server's.
+  function scrubToken(value, tokens) {
     var text = JSON.stringify(value);
-    if (text.indexOf(token) === -1) return value;
-    return JSON.parse(text.split(token).join(''));
+    var found = false;
+    [].concat(tokens).forEach(function (t) {
+      if (t && text.indexOf(t) !== -1) {
+        text = text.split(t).join('');
+        found = true;
+      }
+    });
+    return found ? JSON.parse(text) : value;
   }
 
   // ---- RPC over postMessage ---------------------------------------------------------------------
@@ -446,20 +470,24 @@
       case 'plex.get': {
         if (!hasGrant(rec, 'plex:read')) throw new Error('permission_denied: plex:read');
         if (!plexPathAllowed(args[0])) throw new Error('That Plex path is not available to plugins');
-        return d.plex.get(args[0], cleanParams(args[1])).then(function (mc) { return scrubToken(mc, d.plex.token()); });
+        return d.plex.get(args[0], cleanParams(args[1])).then(function (mc) {
+          return scrubToken(mc, [d.plex.token(), d.plex.serverToken && d.plex.serverToken()]);
+        });
       }
       case 'plex.token':
         if (!hasGrant(rec, 'plex:token')) throw new Error('permission_denied: plex:token');
         return d.plex.token();
+      // own keys only, so "constructor" isn't Object's and "__proto__" is stored as data
       case 'storage.get': {
-        var all = d.storage.get('plugin.' + this.id, {}) || {};
-        return all[str(args[0], 64)];
+        var all = d.storage.get(dataKey(this.id), {}) || {};
+        var name = str(args[0], 64);
+        return Object.prototype.hasOwnProperty.call(all, name) ? all[name] : undefined;
       }
       case 'storage.set': {
-        var store = d.storage.get('plugin.' + this.id, {}) || {};
-        store[str(args[0], 64)] = args[1];
+        var store = d.storage.get(dataKey(this.id), {}) || {};
+        Object.defineProperty(store, str(args[0], 64), { value: args[1], enumerable: true, writable: true, configurable: true });
         if (JSON.stringify(store).length > LIMITS.storageBytes) throw new Error('Plugin storage is full');
-        d.storage.set('plugin.' + this.id, store);
+        d.storage.set(dataKey(this.id), store);
         return true;
       }
       case 'toast':
@@ -730,15 +758,20 @@
   host.addRuntime = function (bundle) {
     var m = bundle.manifest;
     var opts = host.opts || {};
-    if (!m || !m.id || m.apiVersion > API_VERSION || parsePermissions(m).errors.length) {
-      PL.warn('plugin skipped', m && m.id, 'invalid manifest or newer API');
+    var taken = m && m.id ? reserved(m) : null;
+    if (!m || !m.id || m.apiVersion > API_VERSION || parsePermissions(m).errors.length || taken) {
+      PL.warn('plugin skipped', m && m.id, taken || 'invalid manifest or newer API');
       return null;
     }
     host.removeRuntime(m.id, true);
     var rt = new Runtime(bundle, {
       grants: host.grants,
       sdkSource: opts.sdkSource,
-      plex: { get: PL.plex.get, token: function () { return PL.plex.token; } },
+      plex: {
+        get: PL.plex.get,
+        token: function () { return PL.plex.token; },
+        serverToken: function () { return PL.plex.server && PL.plex.server.token; },
+      },
       storage: PL.storage,
       toast: PL.toast,
       http: PL.http,
@@ -755,7 +788,8 @@
     return null;
   };
 
-  // keepGrants: an update replaces the code but keeps the user's grants (re-checked on activation).
+  // keepGrants: an update replaces the code but keeps the user's grants (re-checked on activation)
+  // and its data; otherwise both go.
   host.removeRuntime = function (id, keepGrants) {
     var rt = host.runtimes[id];
     if (rt) {
@@ -763,10 +797,13 @@
       rt.stop();
     }
     delete host.runtimes[id];
+    // only what the host registered: never a bundled plugin of the same id
+    if (host.definitions[id] && PL.plugins && PL.plugins.unregister) PL.plugins.unregister(id);
     delete host.definitions[id];
     host.pending = host.pending.filter(function (p) { return p !== id; });
-    if (PL.plugins && PL.plugins.unregister) PL.plugins.unregister(id);
-    if (!keepGrants && host.grants) host.grants.remove(id);
+    if (keepGrants) return;
+    if (host.grants) host.grants.remove(id);
+    PL.storage.del(dataKey(id));
   };
 
   host.start = function (bundles, opts) {
@@ -914,6 +951,6 @@
     originAllowed: originAllowed, projectItem: projectItem, sanitizeShelf: sanitizeShelf, sanitizeList: sanitizeList,
     plexPathAllowed: plexPathAllowed, cleanParams: cleanParams, scrubToken: scrubToken, Rpc: Rpc, Runtime: Runtime,
     sanitizeModel: sanitizeModel, sanitizePlayback: sanitizePlayback,
-    buildSrcdoc: buildSrcdoc, toDefinition: toDefinition,
+    buildSrcdoc: buildSrcdoc, toDefinition: toDefinition, dataKey: dataKey,
   };
 })();

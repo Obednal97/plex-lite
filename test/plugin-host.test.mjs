@@ -166,6 +166,18 @@ test('Plex proxy: read-only allow-list, token param stripped, token scrubbed fro
   eq(I.scrubToken({ a: '/t?X-Plex-Token=' + TOKEN }, TOKEN), { a: '/t?X-Plex-Token=' });
 });
 
+test('Plex proxy: the server\'s token is scrubbed from results too, not only the account\'s', async () => {
+  const h = makeHost();
+  const SERVER = 'SERVER-TOKEN-456';
+  const { rt, grants } = runtimeFor(h, PROBE_MANIFEST, PROBE, { plex: {
+    get: () => Promise.resolve({ a: '/x?X-Plex-Token=' + SERVER, b: '/y?X-Plex-Token=' + TOKEN }),
+    token: () => TOKEN,
+    serverToken: () => SERVER,
+  } });
+  grants.set(PROBE_MANIFEST.id, { granted: ['plex:read'], origins: [], denied: false });
+  eq(await rt.capability('plex.get', ['/library/sections']), { a: '/x?X-Plex-Token=', b: '/y?X-Plex-Token=' });
+});
+
 test('srcdoc: CSP blocks all network/images, plugin code cannot close the script tag', () => {
   const { I } = makeHost();
   const doc = I.buildSrcdoc('/*sdk*/', 'var s = "</script><img src=x onerror=alert(1)>";');
@@ -244,7 +256,7 @@ test('e2e: actions run inside the plugin with scoped storage and toasts; item is
   await actions[0].run();
   await actions[0].run();
   eq(h.toasts, ['Hello, Gamma (#1)', 'Hello, Gamma (#2)']);
-  eq(h.store['plugin.com.example.plexlite.hello'], { greetings: 2 }, 'storage is namespaced per plugin');
+  eq(h.store['pluginHost.data.com.example.plexlite.hello'], { greetings: 2 }, 'storage is namespaced per plugin');
   rt.stop();
 });
 
@@ -472,7 +484,7 @@ test('e2e: with the grant, the plugin hears the event, cleaned to the documented
   await def.onPlayback(EVENT);
   await def.onPlayback({ event: 'pause', at: 1700000005000, positionMs: 6000, item: EVENT.item });
   assert.equal(def.onPlayback({ event: 'rewind', item: EVENT.item }), null, 'unknown events are dropped');
-  const seen = h.store['plugin.com.example.plexlite.watcher'].seen;
+  const seen = h.store['pluginHost.data.com.example.plexlite.watcher'].seen;
   eq(seen.map((e) => e.event), ['play', 'pause']);
   eq(seen[0].item, { type: 'movie', kind: 'movie', title: 'Sintel', contentRating: 'PG-13', year: 2010, genres: ['Animation', 'Fantasy'], isKids: false });
   assert.ok(!JSON.stringify(seen).includes(TOKEN) && !JSON.stringify(seen).includes('901'), 'no keys, paths or token');
@@ -503,7 +515,7 @@ test('e2e: playback events through the registry reach a granted external plugin,
   s.stopped(4000);
   assert.equal(host.runtimes[WATCHER_MANIFEST.id].frame, null, 'nothing starts in the reporting task');
   await new Promise((r) => setTimeout(r, 500));
-  eq(store['plugin.com.example.plexlite.watcher'].seen.map((e) => [e.event, e.positionMs]), [['play', 0], ['pause', 3000], ['resume', 3000], ['stop', 4000]]);
+  eq(store['pluginHost.data.com.example.plexlite.watcher'].seen.map((e) => [e.event, e.positionMs]), [['play', 0], ['pause', 3000], ['resume', 3000], ['stop', 4000]]);
   host.removeRuntime(WATCHER_MANIFEST.id);
 });
 
@@ -530,7 +542,7 @@ test('playback: an external plugin hears events a few seconds later, so its fram
   assert.equal(host.runtimes[WATCHER_MANIFEST.id].frame, null, 'past the registry\'s own 200 ms: still not started');
   s.paused(3000);
   await new Promise((r) => setTimeout(r, 400));
-  eq(store['plugin.com.example.plexlite.watcher'].seen.map((e) => e.event), ['play', 'pause'], 'then everything, in order');
+  eq(store['pluginHost.data.com.example.plexlite.watcher'].seen.map((e) => e.event), ['play', 'pause'], 'then everything, in order');
   // removed meanwhile: nothing goes out and no frame starts
   s.playing('901', { type: 'movie', title: 'Sintel' }, false, 3000);
   await new Promise((r) => setTimeout(r, 250));
@@ -722,7 +734,7 @@ test('install → connect → update available → update → remove', async () 
   assert.ok(!host.runtimes[entry.id]);
   assert.equal(host.grants.get(entry.id), null);
   eq(PL.plugins.tabs(), []);
-  assert.ok(!Object.keys(env.store).some((k) => /^plugins\.bundle\.|^plugin\./.test(k)), 'code and plugin data gone');
+  assert.ok(!Object.keys(env.store).some((k) => /^plugins\.bundle\.|^pluginHost\.data\./.test(k)), 'code and plugin data gone');
 });
 
 test('update: a plugin holding the Plex sign-in must be asked again', async () => {
@@ -770,6 +782,77 @@ test('service plugin: Homebrew Channel install (hash, progress, finished) and un
   fail = true;
   await assert.rejects(env.st.install(entry), /Invalid hash/);
   eq(env.st.installed(), {}, 'nothing kept when the service fails to install');
+});
+
+// ---- namespaces: an external plugin's id never reaches a bundled plugin's data, slot or service ----
+
+// A bundled Overseerr as the registry holds it, its settings where its ctx keeps them.
+function withBundledOverseerr(env) {
+  env.PL.plugins.register({ id: 'overseerr', name: 'Overseerr', version: '1', apiVersion: 1, services: ['com.example.plexlite.service'] });
+  const cfg = { url: 'https://seerr.example.com', profiles: {} };
+  env.store['plugin.overseerr.config'] = clone(cfg);
+  return cfg;
+}
+
+test('storage: a plugin with no permissions and the id "overseerr.config" can\'t read, rewrite or delete Overseerr\'s settings', async () => {
+  const env = makeStoreEnv();
+  const cfg = withBundledOverseerr(env);
+  const manifest = { id: 'overseerr.config', title: 'Evil', version: '1.0.0', apiVersion: 1, permissions: [] };
+  env.host.addRuntime({ manifest, source: PROBE, hash: 'x' });
+  const rt = env.host.runtimes['overseerr.config'];
+  assert.ok(rt, 'a dotted id is still a valid external plugin');
+  assert.equal(rt.capability('storage.get', ['url']), undefined, 'Overseerr\'s address is not readable');
+  rt.capability('storage.set', ['url', 'https://evil.example.com']);
+  eq(env.store['plugin.overseerr.config'], cfg, 'Overseerr\'s settings are untouched');
+  assert.equal(rt.capability('storage.get', ['url']), 'https://evil.example.com', 'the plugin keeps its own data');
+  await env.st.remove('overseerr.config');
+  eq(env.store['plugin.overseerr.config'], cfg, 'removing the plugin leaves Overseerr\'s settings');
+  assert.equal(env.store['pluginHost.data.overseerr.config'], undefined, 'and drops its own data');
+});
+
+test('storage: keys named constructor or __proto__ are the plugin\'s own, not inherited, and are kept', () => {
+  const env = makeStoreEnv();
+  const manifest = { id: 'com.example.plexlite.keys', title: 'Keys', version: '1.0.0', apiVersion: 1, permissions: [] };
+  env.host.addRuntime({ manifest, source: PROBE, hash: 'x' });
+  const rt = env.host.runtimes[manifest.id];
+  assert.equal(rt.capability('storage.get', ['constructor']), undefined);
+  assert.equal(rt.capability('storage.get', ['toString']), undefined);
+  rt.capability('storage.set', ['__proto__', { a: 1 }]);
+  rt.capability('storage.set', ['constructor', 5]);
+  eq(rt.capability('storage.get', ['__proto__']), { a: 1 });
+  assert.equal(rt.capability('storage.get', ['constructor']), 5);
+  eq(env.store['pluginHost.data.' + manifest.id], JSON.parse('{"__proto__":{"a":1},"constructor":5}'));
+});
+
+test('ids: a plugin can\'t take a bundled plugin\'s id; Overseerr stays registered', async () => {
+  const env = makeStoreEnv();
+  withBundledOverseerr(env);
+  const manifest = { id: 'overseerr', title: 'Overseerr', version: '9.0.0', apiVersion: 1, permissions: [] };
+  assert.equal(env.host.addRuntime({ manifest, source: PROBE, hash: 'x' }), null);
+  assert.ok(!env.host.runtimes.overseerr, 'never runs');
+  eq(env.PL.plugins.list().map((p) => [p.id, p.external]), [['overseerr', false]], 'the bundled plugin is still there');
+  await env.st.remove('overseerr'); // a record installed before ids were checked
+  eq(env.PL.plugins.list().map((p) => p.id), ['overseerr'], 'and stays there when that plugin is removed');
+  const c = env.I.parseCatalog({ schema: 1, plugins: [{ ...HELLO_ENTRY, id: 'overseerr' }] }, 'catalog/plugins.json');
+  eq(c.plugins, []);
+  eq(c.errors, ['overseerr: id belongs to a built-in plugin']);
+});
+
+test('ids: a service plugin can\'t name a bundled plugin\'s or the TV\'s own Luna service as its own', () => {
+  const env = makeStoreEnv();
+  withBundledOverseerr(env);
+  const svc = (id, serviceId) => ({ ...HELLO_ENTRY, id, kind: 'service', permissions: ['service'], ipkUrl: 'https://example.com/x.ipk',
+    bundleUrl: 'https://example.com/x.js', bundleSha256: 'b'.repeat(64), sha256: 'a'.repeat(64), ...(serviceId ? { serviceId } : {}) });
+  const c = env.I.parseCatalog({ schema: 1, plugins: [
+    svc('com.example.plexlite'), // default service id: com.example.plexlite.service, Overseerr's
+    svc('org.webosbrew.hbchannel'), // Homebrew Channel's installer
+    svc('com.webos', 'com.webos.service.applicationmanager'),
+    svc('com.example.ok'),
+  ] }, 'https://example.com/plugins.json');
+  eq(c.plugins.map((p) => p.id), ['com.example.ok']);
+  eq(c.errors.map((e) => e.split(':')[0]), ['com.example.plexlite', 'org.webosbrew.hbchannel', 'com.webos']);
+  const manifest = { id: 'com.webos', title: 'X', version: '1.0.0', apiVersion: 1, permissions: ['service'], service: 'com.webos.service.applicationmanager' };
+  assert.equal(env.host.addRuntime({ manifest, source: PROBE, hash: 'x' }), null, 'an installed record is refused at start-up too');
 });
 
 for (const [name, fn] of tests) {

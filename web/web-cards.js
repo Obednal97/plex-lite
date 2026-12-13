@@ -160,15 +160,7 @@
       }).catch(fail);
       return;
     }
-    PL.plex.get('/library/metadata/' + item.ratingKey, { includeOnDeck: 1, checkFiles: 0 }).then(function (mc) {
-      var show = (mc.Metadata || [])[0];
-      var deck = show && PL.plex.onDeck(show);
-      if (deck) return deck;
-      return PL.plex.children(item.ratingKey).then(function (seasons) {
-        if (!seasons.length) return null;
-        return PL.plex.children(seasons[0].ratingKey).then(function (eps) { return eps[0] || null; });
-      });
-    }).then(go).catch(fail);
+    PL.plex.metadata(item.ratingKey).then(PL.plex.playTarget).then(go).catch(fail);
   }
 
   // ---- The hero follows the card the mouse rests on (Recommended) ---------------------------------
