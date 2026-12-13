@@ -106,8 +106,8 @@ episode starts from its own resume point, with the subtitles and audio picked in
 for the same show).
 
 **Watched:** past 90% of the runtime, or into the end credits a marker gives. The last report for a finished item
-goes out at its full length, which marks it watched on the server (no separate scrobble, and no resume point left at
-the credits). Leaving, Skip Credits, the Next episode icon and the media Next key all follow this one rule.
+goes out at its full length (no resume point left at the credits), with a scrobble: the server doesn't mark an item
+watched from that report alone (checked on PMS 1.43). Leaving, Skip Credits, the Next episode icon and the media Next key all follow this one rule.
 
 **Errors:** a stream that never starts, or stops delivering, for 20 s fails with a message (a Live TV channel is
 tuned again once first). OK on the error tries again where it stopped; Back leaves and saves that point.
