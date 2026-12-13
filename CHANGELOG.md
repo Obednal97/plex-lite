@@ -26,6 +26,18 @@ releases are fixes only.
   Favourites keeps the focus on that row; Right at the end of the loaded hours steps on when they
   arrive; short programmes show their title cut short instead of empty boxes, and the focused one
   widens to name it; a failed channel's message no longer runs across the mini guide.
+### Fixed
+
+- **Title pages keep their place.** Marking a title watched keeps the focus on the watched pill
+  (it used to land on whatever pill took that slot). Back from the player after Up Next moved on
+  shows On Deck's season and episode, not the one you started from. Changing season focuses On Deck
+  when it is in that season, and a season that fails to load puts its chip back.
+- **Quick actions on a title page's episode refresh the page:** Mark watched updates the Play pill
+  at once, and after a quick Play the page shows the new progress when you come back.
+- A single-season show has no season row to step through; the episode row carries the season name.
+- Go to show on an episode page opened from its show goes back to it instead of opening a copy.
+- Surprise Me > Details takes the reveal's place (as Play does), so Back returns to the library.
+- Back from a profile's PIN focuses that profile, not the one in use.
 
 ### Added
 

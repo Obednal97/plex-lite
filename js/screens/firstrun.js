@@ -845,7 +845,8 @@
   Flow.prototype.firstFocus = function (v) {
     var f = this.focusables();
     if (v === 'profiles') {
-      var i = L.firstFocus(this.users, (PL.storage.get('profile', null) || {}).uuid);
+      // the profile just picked (Back from its PIN), else the one in use
+      var i = L.firstFocus(this.users, (this.s.user || PL.storage.get('profile', null) || {}).uuid);
       return f[i] || f[0];
     }
     if (v === 'pin') return this.viewEl.querySelector('[data-key="5"]');
