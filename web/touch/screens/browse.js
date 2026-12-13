@@ -276,6 +276,7 @@
     const done = new Set();
     const pending = new Map();
     const failed = new Map();
+    const retried = new Set();
     let geo = null;
     let held = false;
     let errorShownAt = 0;
@@ -329,6 +330,7 @@
         if (g !== gen) return;
         pending.delete(p);
         failed.delete(p);
+        retried.delete(p);
         done.add(p);
         fetchedAt = Date.now();
         setTotal(res.total);
@@ -340,9 +342,16 @@
         failed.set(p, Date.now());
         if (total < 0) {
           foot.replaceChildren(ui.empty(PL.errorMessage(err)), ui.button({ label: 'Try again', action: () => wrap.reset() }));
-        } else if (Date.now() - errorShownAt > 5000) {
-          errorShownAt = Date.now();
-          T.toast(PL.errorMessage(err));
+        } else {
+          if (Date.now() - errorShownAt > 5000) {
+            errorShownAt = Date.now();
+            T.toast(PL.errorMessage(err));
+          }
+          // once by itself, so a grey page doesn't wait for a scroll
+          if (!retried.has(p)) {
+            retried.add(p);
+            setTimeout(() => { if (g === gen) check(); }, 3100);
+          }
         }
       });
       pending.set(p, pr);
@@ -384,6 +393,7 @@
       done.clear();
       pending.clear();
       failed.clear();
+      retried.clear();
       geo = null;
       grid.replaceChildren();
       foot.replaceChildren(ui.spinner());
@@ -628,7 +638,7 @@
 
     // ---- the filter chips and their sheets ----
     function chip(label, opts) {
-      const n = h('button.t-chip' + (opts.on ? '.on' : ''), { type: 'button', 'aria-pressed': opts.toggle ? String(!!opts.on) : null, 'aria-haspopup': opts.menu ? 'dialog' : null });
+      const n = h('button.t-chip' + (opts.on ? '.on' : '') + (opts.cls ? '.' + opts.cls : ''), { type: 'button', 'aria-pressed': opts.toggle ? String(!!opts.on) : null, 'aria-haspopup': opts.menu ? 'dialog' : null });
       if (opts.icon) n.appendChild(ui.icon(opts.icon));
       n.appendChild(h('span', { text: label }));
       if (opts.value) n.appendChild(h('span.t-chip-value', { text: opts.value }));
@@ -639,6 +649,7 @@
     function paintChips() {
       const sort = sorts.filter((s) => s.key === f.sort)[0] || sorts[0];
       const x = chips.scrollLeft;
+      const had = !!chips.querySelector('.t-bw-clear');
       chips.replaceChildren(
         chip(sort.label, { icon: 'sort', value: B.dirLabel(f.sort, f.dir, true), menu: true, action: pickSort }),
         chip(f.genre ? f.genre.title : 'Genre', { on: !!f.genre, menu: true, action: () => pickTag('genre') }),
@@ -646,9 +657,11 @@
         chip('Unwatched', { on: f.unwatched, toggle: true, icon: f.unwatched ? 'check' : null, action: () => { f.unwatched = !f.unwatched; apply(); } }),
       );
       if (B.filtered(f)) {
-        chips.appendChild(chip('Clear', { icon: 'close', action: () => { f.genre = f.decade = null; f.unwatched = false; apply(); } }));
+        chips.appendChild(chip('Clear', { icon: 'close', cls: 't-bw-clear', action: () => { f.genre = f.decade = null; f.unwatched = false; apply(); } }));
       }
       chips.scrollLeft = x;
+      // Clear has just appeared (past the right edge on a phone): bring it into view
+      if (!had && B.filtered(f)) chips.scrollTo({ left: chips.scrollWidth, behavior: 'smooth' });
     }
 
     function apply() {

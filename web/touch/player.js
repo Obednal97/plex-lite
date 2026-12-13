@@ -97,8 +97,12 @@
 
   // ---- The player ----------------------------------------------------------------------------------------
 
+  // opts.pending: a Promise of {item, offset, queue} (or null: nothing to play, it closes), for a play
+  // whose title is fetched first (a shuffle, a show's next episode). The player opens at once, inside
+  // the tap that iOS needs to start the picture (unlockMedia), and starts once it is known.
   function TouchPlayer(item, opts) {
     Player.call(this, item, opts);
+    this.pending = opts.pending || null;
     if (this.liveOsd) this.adoptLive();
   }
   const TP = TouchPlayer.prototype = Object.create(base);
@@ -351,6 +355,22 @@
       this.showChrome();
     }
     base.show.call(this);
+  };
+
+  TP.begin = function () {
+    const wait = this.pending;
+    if (!wait) return base.begin.call(this);
+    this.pending = null;
+    const gen = ++this.gen;
+    this.setStatus('Loading…', true);
+    wait.then((go) => {
+      if (gen !== this.gen || this.state === 'stopped') return;
+      if (!go) { this.exit(); return; }
+      this.item = go.item;
+      this.startOffset = go.offset || 0;
+      this.queue = go.queue && go.queue.items && go.queue.items.length ? go.queue : null;
+      base.begin.call(this);
+    }).catch((err) => { if (gen === this.gen) this.fail(err); });
   };
 
   // iOS plays sound only from a tap: the tap that opened the player is spent by the time the server

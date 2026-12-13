@@ -76,6 +76,8 @@
   transition: opacity 140ms linear, transform 160ms var(--t-ease);
 }
 .t-bw-flash.on { opacity: 1; transform: none; }
+/* the rail and the letter live in the layer above the player: not while the player covers the page */
+html.t-covered .t-bw-rail, html.t-covered .t-bw-flash { display: none !important; }
 
 /* ---- Pushed pages: a collection, a shelf's "See all" ----------------------------------------------------- */
 

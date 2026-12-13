@@ -21,12 +21,16 @@
 
   // Plays a title: films and episodes from where they were left; a show from what its page's Play
   // starts (PL.plex.playTarget); a season from its next episode (Plex's On Deck), else its page.
+  // The player opens in the tap (iOS) and starts the episode once it is known.
   T.playItem = (item) => {
     if (item.type === 'movie' || item.type === 'episode') return T.play(item, { offset: item.viewOffset || 0 });
-    PL.plex.metadata(item.ratingKey).then((full) => (full.type === 'show' ? PL.plex.playTarget(full) : PL.plex.onDeck(full))).then((next) => {
-      if (next) T.play(next, { offset: next.viewOffset || 0 });
-      else T.open(item);
-    }, (err) => T.toast(PL.errorMessage(err)));
+    T.play(item, {
+      pending: PL.plex.metadata(item.ratingKey).then((full) => (full.type === 'show' ? PL.plex.playTarget(full) : PL.plex.onDeck(full))).then((next) => {
+        if (next) return { item: next, offset: next.viewOffset || 0 };
+        T.open(item);
+        return null;
+      }),
+    });
   };
 
   function hero(item, onChange) {
@@ -75,6 +79,9 @@
     const seeAll = (hub) => () => T.push(T.browse && T.browse.hub ? T.browse.hub(hub) : T.stagePage(() => PL.screens.items(hub.title, hub.key, {})));
 
     function render(list) {
+      // each shelf keeps its sideways place across a refresh (as a title page's rows do)
+      const rowsX = {};
+      shelves.querySelectorAll('[data-key]').forEach((s) => { rowsX[s.dataset.key] = s.row.scrollLeft; });
       hubs = list;
       heroHost.replaceChildren();
       shelves.replaceChildren();
@@ -83,7 +90,7 @@
       if (first) heroHost.appendChild(hero(first, () => load(true)));
       plexShelves = list.map((hub) => {
         const more = !!hub.more || (hub.size || 0) > hub.Metadata.length;
-        return shelves.appendChild(ui.shelf({
+        const sec = shelves.appendChild(ui.shelf({
           title: hub.title,
           kind: shelfKind(hub),
           items: hub.Metadata,
@@ -96,6 +103,9 @@
             onSelect: P.playsOnSelect(hub, item) ? T.playItem : null,
           }),
         }));
+        sec.dataset.key = hub.hubIdentifier || hub.key;
+        if (rowsX[sec.dataset.key]) sec.row.scrollLeft = rowsX[sec.dataset.key];
+        return sec;
       });
       addPluginShelves();
     }
@@ -172,9 +182,10 @@
 
   // ---- The page ----------------------------------------------------------------------------------------
 
-  T.screens.library = (section) => {
+  // opts.pushed: opened over another page (Settings > Browse), with Back and the library's name
+  T.screens.library = (section, opts = {}) => {
     const page = T.page('t-lib');
-    const top = ui.topBar({ over: true });
+    const top = ui.topBar({ over: true, back: !!opts.pushed, title: opts.pushed ? section.title : null });
     page.el.appendChild(top);
     const modes = [
       { id: 'rec', label: 'Recommended' },
@@ -231,7 +242,6 @@
 
     page.onShow = () => { if (current && made[current] && made[current].show) made[current].show(); };
     page.onHide = () => { if (current && made[current] && made[current].hide) made[current].hide(); };
-    page.onReselect = () => { if (current !== 'rec') pick('rec'); };
     page.destroy = () => Object.keys(made).forEach((k) => made[k].destroy && made[k].destroy());
     pick(modes.some((m) => m.id === saved && !m.toggle) ? saved : 'rec');
     return page;
