@@ -31,7 +31,7 @@
 
   const width = () => html.clientWidth || window.innerWidth;
   const height = () => html.clientHeight || window.innerHeight;
-  T.wanted = () => L.wanted({ width: width(), setting: PL.input.setting(), detected: PL.input.detected() });
+  T.wanted = () => L.wanted({ width: width(), setting: PL.input.setting(), detected: PL.input.detected(), tv: PL.input.tv() });
 
   function applyLayout() {
     const lay = L.layout(width(), height());
@@ -154,11 +154,9 @@
         return undefined;
       }
       const out = real[name].apply(this, arguments);
-      if (T.engaged || (app.stack[0] && app.stack[0].touchStandIn)) {
-        sync();
-        // back from a stage screen: the window may have changed size meanwhile
-        if (app.stack.length === 1) decide();
-      }
+      if (T.engaged || (app.stack[0] && app.stack[0].touchStandIn)) sync();
+      // back from a stage screen: the window may have changed size meanwhile
+      if (app.stack.length === 1 && (T.engaged || T.wanted())) decide();
       return out;
     };
   });
@@ -213,8 +211,6 @@
   }, { passive: true });
   // Settings -> Controls pinned to Remote (the TV layout) or back
   PL.input.on(() => decide());
-  // a stage screen closed while the window changed: look again once it's gone
-  T.recheck = decide;
 
   // ---- Tabs ------------------------------------------------------------------------------------------
 
@@ -263,11 +259,10 @@
     const tab = T.tabs[i];
     if (!tab) return;
     if (tab === T.tab) {
-      // the tab you are on: back to its top, then to the top of the page
+      // the tab you are on: back to its top (where you were on it), then to the top of the page
       if (tab.stack.length > 1) {
         while (tab.stack.length > 1) destroyPage(tab.stack.pop());
         showPage(tab.stack[0], 'pop');
-        window.scrollTo(0, 0);
       } else {
         window.scrollTo({ top: 0, behavior: 'smooth' });
         const top = topPage();
@@ -357,8 +352,9 @@
     T.push(page);
   };
 
-  // Back: a sheet closes, a page pops, the top of another tab goes to the start tab.
-  // Returns false at the top of the start tab (the browser may leave the site).
+  // Back: a sheet closes, a page pops, the top of another tab goes to the start tab's top (never to a
+  // page left open there earlier). Returns false at the top of the start tab (the browser may leave
+  // the site).
   T.back = () => {
     if (closeTopSheet()) return true;
     if (!T.tab) return false;
@@ -370,6 +366,8 @@
       return true;
     }
     if (act === 'start') {
+      const st = T.tabs[start].stack;
+      while (st.length > 1) destroyPage(st.pop());
       selectTab(start);
       return true;
     }
@@ -470,8 +468,12 @@
 
   // ---- Stage key handling while the layer shows --------------------------------------------------------------
 
-  // Enter on a focused control clicks it (the stage's key handler doesn't prevent that); arrows are
-  // the stage's, but it only prevents their scrolling: Page Up/Down and Space scroll here as usual.
+  // Enter on a focused control clicks it (the stage's key handler doesn't prevent that). The arrows
+  // and Tab are the browser's here (scroll the page, move between controls): the stage's handler
+  // (js/app.js, web/web.js) never sees them.
+  window.addEventListener('keydown', (e) => {
+    if (T.visible && (e.keyCode === 9 || (e.keyCode >= 37 && e.keyCode <= 40))) e.stopImmediatePropagation();
+  }, true);
   T.startId = null;
   const prevStart = app.startTab;
   app.startTab = function () {

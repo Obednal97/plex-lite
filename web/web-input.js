@@ -7,6 +7,7 @@
 //   PL.input.nav()      'keys' | 'pointer' | 'touch'     the last kind of input used
 //   PL.input.hints()    'remote' | 'keys' | 'none'       how key hints are written
 //   PL.input.setting()  'auto' | 'remote' | 'touch' | 'pointer'   Settings -> Controls
+//   PL.input.tv()       a TV or console browser
 //   PL.input.set(v)     saves the setting (per browser) and applies it
 //   PL.input.on(fn) / PL.input.off(fn)   fn({mode, nav, prevMode, prevNav}) after every change
 //   <html data-input="remote|pointer|touch" data-nav="keys|pointer|touch">, and a
@@ -20,7 +21,7 @@
   var SETTINGS = ['auto', 'remote', 'touch', 'pointer'];
   var LABELS = { auto: 'Automatic', remote: 'Remote', touch: 'Touch', pointer: 'Mouse & keyboard' };
   // TV and console browsers: their remotes send arrow keys, whatever they say about the pointer
-  var TV_UA = /Web0S|webOS|Tizen|SMART-TV|SmartTV|HbbTV|NetCast|BRAVIA|Viera|AFT[A-Z]|CrKey|PlayStation|Xbox|Nintendo/i;
+  var TV_UA = /Web0S|webOS|Tizen|SMART-TV|SmartTV|HbbTV|NetCast|BRAVIA|Viera|AFT[A-Z]|CrKey|Chromecast|Android ?TV|GoogleTV|VIDAA|NETTV|Roku|Opera TV|PlayStation|Xbox|Nintendo/i;
   // a mouse event this soon after a touch is the browser's emulation of the tap, not a mouse
   var TOUCH_GHOST_MS = 1000;
   // a mouse has to travel this far (CSS px) to count: a still cursor gets mousemove events when the
@@ -134,11 +135,14 @@
   var lastTouchAt = -Infinity;
   var anchor = null; // where the mouse was first seen since the last switch away from it
 
+  // On the TV stage (a touch laptop, an iPad with a trackpad) a touch is a click: the mouse layout
+  // keeps its tappable controls. The touch layout is the phone and tablet layer's (web/touch/).
   function touched() {
     lastTouchAt = Date.now();
     anchor = null;
-    if (state.nav === 'touch' && (pinned() || state.mode === 'touch')) return;
-    used('touch');
+    var kind = PL.touch && PL.touch.wanted && !PL.touch.wanted() ? 'pointer' : 'touch';
+    if (state.nav === kind && (pinned() || state.mode === kind || (state.tv && kind === 'pointer'))) return;
+    used(kind);
   }
 
   // A click, a wheel or a move far enough: a mouse or trackpad (not the browser's copy of a tap).
@@ -199,6 +203,8 @@
     hints: hints,
     setting: function () { return state.setting; },
     detected: function () { return state.detected; },
+    // a TV or console browser (its remote sends arrow keys)
+    tv: function () { return state.tv; },
     set: function (value) {
       if (SETTINGS.indexOf(value) < 0) return;
       state.setting = value;

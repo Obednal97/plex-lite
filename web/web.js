@@ -320,11 +320,16 @@
       return;
     }
     // the top level: this Back leaves the site (the entry it popped was only ours)
-    if (app.stack.length <= 1 && (app.tabsFocused || !(app.top() && app.top().root))) {
+    if (app.stack.length <= 1 && (app.tabsFocused || !(top && top.root))) {
       history.back();
       return;
     }
     app.press(K.BACK);
+    // the phone and tablet layer had nothing left to close: it has no tab bar to stop at, so leave now
+    if (top.touchStandIn && app.tabsFocused) {
+      history.back();
+      return;
+    }
     arm();
   });
   var push = PL.app.push;
