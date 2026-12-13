@@ -324,7 +324,7 @@
       grid.hidden = false;
       grid.measure();
       const watched = LV.takeWatching();
-      // back after a long time away: start the guide again at the current half hour
+      // back after a long time away: start the guide again (at least 20 minutes back, grid.js)
       if (LV.now() - grid.origin > 90 * 60 && grid.rebase()) saved.left = 0;
       layout();
       // time moved on while away (the player, another tab): the now line, the "left" times, what ended

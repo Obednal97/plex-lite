@@ -1099,6 +1099,8 @@
         : 'Now ' + W.stepLabel(q.kbps) + (q.why === 'lowered' ? ' (lowered)' : q.why === 'relay' ? ' (Plex relay)' : ''),
     }];
     W.STEPS.forEach(function (s) {
+      // a cap at or above the file sends the same stream as Original: left out unless it's the pick
+      if (s.kbps && !cap(s.kbps) && (q.auto || q.kbps !== s.kbps)) return;
       rows.push({
         label: W.stepLabel(s.kbps), checked: !q.auto && q.kbps === s.kbps, run: pick(s.kbps),
         sub: !s.kbps && media && media.bitrate ? (media.bitrate / 1000).toFixed(1) + ' Mbps' : '',
@@ -2853,8 +2855,8 @@
     clearInterval(this.timelineTimer);
     this.teardownVideo();
     this.stopTranscode();
-    this.setStatus(PL.errorMessage(err) + (this.live ? '  ·  Choose another channel, or press ' + PL.keyLabel('Back')
-      : '  ·  Press ' + PL.keyLabel('OK') + ' to try again, or ' + PL.keyLabel('Back') + ' to return'), false);
+    // OK tries again (a channel: the banner's retry; a title: where it stopped)
+    this.setStatus(PL.errorMessage(err) + '  ·  Press ' + PL.keyLabel('OK') + ' to try again, or ' + PL.keyLabel('Back') + ' to return', false);
     if (!this.live) PL.toast(PL.errorMessage(err)); // live: the banner stays up and says so
     if (this.live) this.releaseLive();
     if (this.liveOsd) this.liveOsd.onState();
