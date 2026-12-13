@@ -18,6 +18,12 @@ releases are fixes only.
 
 ### Changed
 
+- **Laptop/desktop: screen readers, menus, Magic Remote, Settings, reduced motion.** On the desk
+  stage, cards, tabs, chips and buttons are named buttons for VoiceOver and NVDA, and the item the
+  keys move to is read out. A right-click's menu opens beside the pointer instead of the top right.
+  In a TV's own browser the Magic Remote's cursor pages a row with the ‹ › arrows. Settings uses a
+  tall window's full height. With reduced motion on, rows, focus and menus move at once. The TV app
+  is unchanged.
 - **The focus shadow moves with the card.** Moving between titles, the shadow under the focused
   card slid over 447 ms while the card lifted over 326 ms, so it trailed behind and caught up. It now
   travels on the card's timing, and glides along on key repeat.
@@ -307,6 +313,8 @@ releases are fixes only.
 
 ### Fixed
 
+- **Demo library: His Girl Friday plays again** (its film and trailer links had gone from Wikimedia
+  Commons).
 - **Live TV: a new tune waits for the one before it.** Changing channel during "Tuning…", or
   leaving and picking another channel, sent the new tune after at most 2.5 s (at once from a new
   player) while the old one, which takes 9 to 14 s on the server, still held the one tuner. Every
