@@ -129,4 +129,11 @@ test('size setting: the stage follows it, and only in the desk view', () => {
   assert.deepEqual(plain(S.size(1440, 900, true, 'x')), plain(S.size(1440, 900, true)));
   // the 10-foot view ignores it
   assert.deepEqual(plain(S.size(1440, 900, false, 0.85)), plain(S.size(1440, 900, false)));
+  // wide monitors too: every step changes the size, smaller and larger than the default
+  for (const [w, h] of [[2560, 1440], [3440, 1440], [3840, 2160]]) {
+    const scales = [0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85].map((d) => S.size(w, h, true, d).scale);
+    for (let i = 1; i < scales.length; i++) assert.ok(scales[i] > scales[i - 1], `${w}x${h} step ${i}: ${scales}`);
+  }
+  // the default is as before: past 3840 wide the stage scales up with the window
+  assert.equal(S.size(5120, 2880, true, 0.65).w, 3840);
 });
