@@ -151,7 +151,9 @@
 
   // onDone(): the title's watched state changed (repaint its card). opts.onDetails: already on its page.
   T.menu = (item, onDone, opts = {}) => {
-    const rows = PL.touchLogic.menuRows(item, { clock: (ms) => PL.fmt.clock(ms / 1000), onDetails: opts.onDetails });
+    // not the page already on top (a title page keeps its key in itemKey)
+    const top = T.top && T.top();
+    const rows = PL.touchLogic.menuRows(item, { clock: (ms) => PL.fmt.clock(ms / 1000), onDetails: opts.onDetails, page: top && top.itemKey });
     if (!rows.length) return false;
     const P = PL.ui;
     const mark = (on) => () => {

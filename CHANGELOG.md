@@ -9,157 +9,12 @@ releases are fixes only.
 
 ## [Unreleased]
 
-### Changed
-
-- **Live TV guide: OK after typing a channel number watches it.** The pause after typing still only
-  jumps to the row.
-
-### Fixed
-
-- **Live TV: Back while "Tuning…" leaves the player** on the first press (it only hid the banner).
-- **Live TV: OK after a failed tune tries the channel again**; the banner's hint says "Try again".
-- **Live TV: last channel survives going back to the guide.** Red and "Back to" return to the
-  channel you left, even from another filter.
-- **Live TV: a failed guide request no longer empties the tab.** The channels show without guide
-  data and can be watched; the guide is asked for again as you move.
-- **Live TV guide:** the time ruler no longer goes blank past 24 h; removing a favourite on
-  Favourites keeps the focus on that row; Right at the end of the loaded hours steps on when they
-  arrive; short programmes show their title cut short instead of empty boxes, and the focused one
-  widens to name it; a failed channel's message no longer runs across the mini guide.
-### Fixed
-
-- **Title pages keep their place.** Marking a title watched keeps the focus on the watched pill
-  (it used to land on whatever pill took that slot). Back from the player after Up Next moved on
-  shows On Deck's season and episode, not the one you started from. Changing season focuses On Deck
-  when it is in that season, and a season that fails to load puts its chip back.
-- **Quick actions on a title page's episode refresh the page:** Mark watched updates the Play pill
-  at once, and after a quick Play the page shows the new progress when you come back.
-- A single-season show has no season row to step through; the episode row carries the season name.
-- Go to show on an episode page opened from its show goes back to it instead of opening a copy.
-- Surprise Me > Details takes the reveal's place (as Play does), so Back returns to the library.
-- Back from a profile's PIN focuses that profile, not the one in use.
-
 ### Added
 
 - **Web: stream quality.** The web player (laptop and phone) has a Quality button: Auto, Original,
   1080p 8 Mbps, 720p 4 Mbps, 480p 2 Mbps or Low 1 Mbps, kept separately for home and away. On Auto a
   stream that keeps stalling (twice in a minute, or 8 seconds at once) restarts a step lower where it
   was, so a weak mobile connection drops quality instead of buffering. The TV is unchanged.
-
-### Changed
-
-- **TV browsing (2026-12-13 UX round).** Back on a scrolled Recommended, Library or Collections grid
-  or Search goes to the top first (a grid keeps its column), then to the tab bar. A show's quick
-  actions (hold OK) start its next episode ("Play S1 · E3"). With the Magic Remote the focus follows
-  the pointer, so the arrows carry on from the card under it, and choosing a card cut off at the
-  screen's edge pages its row.
-- **Phones and tablets (UX review 2026-12-13).** Tapping a library tab again keeps Library or
-  Collections and only scrolls to the top. The Live TV guide starts at the half hour at least 20
-  minutes back, so what is on now is readable. Settings no longer shows Surprise Me's Autoplay
-  countdown (the phone reveal has none). Shuffle and a show's Play from the hero open the player at
-  once, inside the tap an iPhone needs to start the picture.
-- **Laptop/desktop: screen readers, menus, Magic Remote, Settings, reduced motion.** On the desk
-  stage, cards, tabs, chips and buttons are named buttons for VoiceOver and NVDA, and the item the
-  keys move to is read out. A right-click's menu opens beside the pointer instead of the top right.
-  In a TV's own browser the Magic Remote's cursor pages a row with the ‹ › arrows. Settings uses a
-  tall window's full height. With reduced motion on, rows, focus and menus move at once. The TV app
-  is unchanged.
-- **Web: the right layout for each device.** TV and console browsers (Fire TV, Google TV, Android
-  TV, Samsung, Hisense, Philips, Roku) keep the TV layout at any window size, so the remote works;
-  touch-first screens (a Surface in tablet mode, a Galaxy Tab Ultra) get the phone and tablet layout
-  at any width. On a touch laptop a tap works as a click: the mouse layout and the player's controls stay.
-- **Web keyboard and mouse:** Tab and Shift+Tab move between titles; the arrow keys scroll the phone
-  and tablet layout; a one-finger drag scrolls the laptop layout on a touch screen; a right-click on
-  the playing picture opens the browser's video menu (Picture in Picture).
-
-- **The focus shadow moves with the card.** Moving between titles, the shadow under the focused
-  card slid over 447 ms while the card lifted over 326 ms, so it trailed behind and caught up. It now
-  travels on the card's timing, and glides along on key repeat.
-- **Seeking with Left/Right no longer waits for the stream.** On a stream the server converts
-  (subtitles, DTS audio, a second audio track), presses made while the stream restarted for the
-  last one were ignored, so going back a few times meant waiting after each press. Every press now
-  counts at once and the stream restarts once, at the total, about 0.7 s after the last press. Back
-  while it restarts puts the controls away instead of closing the player.
-- **Holding Left or Right seeks faster the longer it's held, and letting go plays from there**
-  (it used to stay paused until OK). Holding from paused still waits for OK.
-- **Choosing an episode on a title page plays it.** A show's or season's episodes (and an episode
-  page's "More in" row) start playing, resuming where they were left, instead of opening the
-  episode's own page first. The page is still one step away: hold OK, right-click or long-press,
-  Go to episode. On every device.
-- **Web: the player reads up to 2 minutes ahead** on converted streams (was 30 s), so a short dip in
-  the connection doesn't stall the picture.
-
-- **Auto-skip waits 5 seconds, as Plex does.** With Skip intros (or credits) automatically on, the
-  Skip button appears at the marker and fills with teal over 5 seconds of playback before it skips;
-  OK skips at once and Back cancels. Plex's intro markers start with the theme music, which often
-  comes in under the last shot before the titles, so skipping at the marker cut that shot short.
-  Auto-skip credits no longer plays the next episode 30 s before the end of an episode without a
-  credits marker: it waits for the end.
-- **The Skip button is see-through**, so the picture shows through it, and its countdown fill is paler.
-- **The web app reads like a web page on laptops and desktops.** With a mouse and keyboard the stage
-  is no longer the TV's 1920 px scaled to the window's width: one stage px is 0.65 CSS px and the
-  stage is as wide and tall as the window holds, so text and cards are a desktop size (body text about
-  17 px on a 1440x900 laptop instead of 20), a wider window shows more cards and grid columns, and
-  browser zoom works as on any site instead of being undone. The player is desk-sized too, its bar
-  and tabs spanning the window. Remote mode and TV browsers keep the 10-foot view. See docs/WEB.md,
-  "The window".
-- **Settings → Size on this screen** (web, laptops and desktops): a slider from 77% to 131% that
-  makes everything smaller or larger on this device only. Left and Right step it, the mouse clicks or
-  drags it, Enter or Reset goes back to 100%; it applies as it moves.
-- **The sign-in and Who's watching screens** on a laptop or desktop are drawn at their own size like
-  a web page (browser zoom works; a big window no longer blows them up), follow the size setting, and
-  get a sharper poster wall on high-density screens.
-- **Sharp artwork in browsers.** On the web, posters, stills and the hero and details backgrounds
-  are fetched at the size they are drawn on this screen (the stage's scale × the screen's pixel
-  density, in a few steps), instead of the TV's size: on a Retina laptop the background was fetched
-  at 1280 px wide for a 2880 px wide window, cards at about half their drawn resolution.
-
-- **Overseerr has its own page.** Settings → Plugins → Overseerr opens a page (on the TV and on
-  phones and tablets) instead of a menu: Your requests, Downloads, the Trending/Popular/Upcoming rows
-  switch, who you're signed in as (and whether you can report problems), Sign in again, Sign out and
-  the Overseerr address. The "Download queue address" row goes once the shared Home server helper
-  setting is there; Downloading then uses the helper's address.
-- **Report a problem: two subtitle reasons.** "Subtitles missing" and "Subtitles burned in" replace
-  "Subtitles missing or burned in" (`reason=subs-missing` / `reason=subs-burned`), so the home server
-  helper can fetch missing subtitles instead of replacing the file.
-
-- **Browse plugins no longer lists Hello Shelf.** It was an example plugin for testing the catalogue;
-  the catalogue now publishes no example or test plugins (the tests use a fixture copy instead), and
-  an empty catalogue says Overseerr is built in.
-- **Settings is grouped** under section headings: Account & server, This browser (web), Playback,
-  Surprise Me, Plugins, Advanced and About. The headings are labels only: Up and Down skip them.
-  Advanced holds Performance stats (the developer overlay: frames a second, the longest frame, JS
-  heap and DOM nodes, formerly "Frame-rate meter") and Refresh search index. On phones and tablets,
-  Refresh search index moves from This device to a new Advanced group.
-- **Blue no longer turns on the performance overlay.** Outside Live TV (the guide, Browse and the
-  live player, where it opens Browse) Blue does nothing; the overlay is Settings → Advanced →
-  Performance stats.
-- **Continue Watching plays at once**, on the TV, laptops and phones: choosing an episode in Continue
-  Watching or Recently Released Episodes, or a film in Continue Watching, starts it (resuming where it
-  was left) instead of opening its page. Hold OK, right-click, "…" or a long press still offer the
-  page: an episode's menu now has Go to episode and Go to show. Other rows open the page as before.
-- **Up Next starts the next episode from its own resume point**, and with the subtitles and audio
-  language picked earlier in the same player (same show).
-
-### Fixed
-
-- **Up Next no longer plays the next episode while you are paused**, scrubbing, or in a menu or tab:
-  the countdown waits and carries on when the video plays.
-- **Leaving during the end credits counts as watched** (past a credits marker, not only past 90%),
-  and finishing a title no longer leaves a resume point at the credits. Back, Skip Credits, the Next
-  episode icon and the Next key now agree.
-- **"Skip credits automatically" no longer closes a film or a show's last episode** in its credits;
-  it only moves on to a next episode.
-- **A stream that stops (or never starts) no longer spins forever**: after 20 s a channel is tuned
-  again once, a video shows an error. OK on a player error tries again where it stopped.
-- **A long binge no longer ends after about 20 episodes** (the play queue is fetched again).
-- **CH+/CH- with one channel** (one favourite) no longer retunes the channel you are watching.
-- **Fast-forward or rewind with the Subtitles menu open** closes the menu instead of leaving it stuck.
-- **Paused with the controls hidden, OK plays** (it only brought the controls back).
-- A subtitle file that fails to load after you've left or changed track no longer shows a message.
-
-### Added
-
 - **Your requests** (Overseerr page): the titles you asked for, newest first, with the seasons, how
   far each has got (Pending approval, Approved, Processing, Downloading 45%, Partly available,
   Available, Declined) and when. OK opens a title in Plex once it's there, else its request sheet.
@@ -177,7 +32,6 @@ releases are fixes only.
   add a slower plugin's when it comes, without moving the focus. A sheet or page a plugin opens after
   waiting goes only over the screen it was asked from, never over another one or a player.
   `ctx.profile()` says whether the profile is the Home's admin.
-
 - **Home Assistant plugin: Movie mode** (`plugins/home-assistant/`, its README): tells Home Assistant
   through a webhook when a film or show starts, pauses or stops, so an automation there can dim the
   lights while it plays and bring them back afterwards. Settings → Plugins → Home Assistant: a local
@@ -209,7 +63,6 @@ releases are fixes only.
   subtitles" badge when a language is missing. Dry runs on the helper are said as such.
 - The demo server has a fake home server helper at `/helper` (`tools/demo/helper.mjs`), and the demo
   library's titles carry made-up TMDB/TVDB ids.
-
 - **Home server helper** (`helper/`, docs/HELPER.md): a small Node service (Node 18+, no
   dependencies, systemd unit and install script for Debian 12) for the server that runs Seerr,
   Sonarr, Radarr and Bazarr. Seerr's "Issue reported" webhook makes **Report a problem** fix the file:
@@ -301,7 +154,6 @@ releases are fixes only.
   Back, and sessions stopped when the tab closes. Overseerr is TV-only for now; web plugins run in a
   sandboxed frame page. Strict Content-Security-Policy and security headers in `vercel.json`.
   The TV app is unchanged.
-
 - A–Z rail in the Library view (title sort): the current letter follows the focus; Right from the
   last column enters it, OK jumps to the letter's first title, and the number keys jump like a phone
   keypad (2 = A, again = B ...). Uses Plex's `firstCharacter` counts with the active filters, so a
@@ -334,6 +186,96 @@ releases are fixes only.
 
 ### Changed
 
+- **Live TV guide: OK after typing a channel number watches it.** The pause after typing still only
+  jumps to the row.
+- **TV browsing (2026-12-13 UX round).** Back on a scrolled Recommended, Library or Collections grid
+  or Search goes to the top first (a grid keeps its column), then to the tab bar. A show's quick
+  actions (hold OK) start its next episode ("Play S1 · E3"). With the Magic Remote the focus follows
+  the pointer, so the arrows carry on from the card under it, and choosing a card cut off at the
+  screen's edge pages its row.
+- **Phones and tablets (UX review 2026-12-13).** Tapping a library tab again keeps Library or
+  Collections and only scrolls to the top. The Live TV guide starts at the half hour at least 20
+  minutes back, so what is on now is readable. Settings no longer shows Surprise Me's Autoplay
+  countdown (the phone reveal has none). Shuffle and a show's Play from the hero open the player at
+  once, inside the tap an iPhone needs to start the picture.
+- **Laptop/desktop: screen readers, menus, Magic Remote, Settings, reduced motion.** On the desk
+  stage, cards, tabs, chips and buttons are named buttons for VoiceOver and NVDA, and the item the
+  keys move to is read out. A right-click's menu opens beside the pointer instead of the top right.
+  In a TV's own browser the Magic Remote's cursor pages a row with the ‹ › arrows. Settings uses a
+  tall window's full height. With reduced motion on, rows, focus and menus move at once. The TV app
+  is unchanged.
+- **Web: the right layout for each device.** TV and console browsers (Fire TV, Google TV, Android
+  TV, Samsung, Hisense, Philips, Roku) keep the TV layout at any window size, so the remote works;
+  touch-first screens (a Surface in tablet mode, a Galaxy Tab Ultra) get the phone and tablet layout
+  at any width. On a touch laptop a tap works as a click: the mouse layout and the player's controls stay.
+- **Web keyboard and mouse:** Tab and Shift+Tab move between titles; the arrow keys scroll the phone
+  and tablet layout; a one-finger drag scrolls the laptop layout on a touch screen; a right-click on
+  the playing picture opens the browser's video menu (Picture in Picture).
+- **The focus shadow moves with the card.** Moving between titles, the shadow under the focused
+  card slid over 447 ms while the card lifted over 326 ms, so it trailed behind and caught up. It now
+  travels on the card's timing, and glides along on key repeat.
+- **Seeking with Left/Right no longer waits for the stream.** On a stream the server converts
+  (subtitles, DTS audio, a second audio track), presses made while the stream restarted for the
+  last one were ignored, so going back a few times meant waiting after each press. Every press now
+  counts at once and the stream restarts once, at the total, about 0.7 s after the last press. Back
+  while it restarts puts the controls away instead of closing the player.
+- **Holding Left or Right seeks faster the longer it's held, and letting go plays from there**
+  (it used to stay paused until OK). Holding from paused still waits for OK.
+- **Choosing an episode on a title page plays it.** A show's or season's episodes (and an episode
+  page's "More in" row) start playing, resuming where they were left, instead of opening the
+  episode's own page first. The page is still one step away: hold OK, right-click or long-press,
+  Go to episode. On every device.
+- **Web: the player reads up to 2 minutes ahead** on converted streams (was 30 s), so a short dip in
+  the connection doesn't stall the picture.
+- **Auto-skip waits 5 seconds, as Plex does.** With Skip intros (or credits) automatically on, the
+  Skip button appears at the marker and fills with teal over 5 seconds of playback before it skips;
+  OK skips at once and Back cancels. Plex's intro markers start with the theme music, which often
+  comes in under the last shot before the titles, so skipping at the marker cut that shot short.
+  Auto-skip credits no longer plays the next episode 30 s before the end of an episode without a
+  credits marker: it waits for the end.
+- **The Skip button is see-through**, so the picture shows through it, and its countdown fill is paler.
+- **The web app reads like a web page on laptops and desktops.** With a mouse and keyboard the stage
+  is no longer the TV's 1920 px scaled to the window's width: one stage px is 0.65 CSS px and the
+  stage is as wide and tall as the window holds, so text and cards are a desktop size (body text about
+  17 px on a 1440x900 laptop instead of 20), a wider window shows more cards and grid columns, and
+  browser zoom works as on any site instead of being undone. The player is desk-sized too, its bar
+  and tabs spanning the window. Remote mode and TV browsers keep the 10-foot view. See docs/WEB.md,
+  "The window".
+- **Settings → Size on this screen** (web, laptops and desktops): a slider from 77% to 131% that
+  makes everything smaller or larger on this device only. Left and Right step it, the mouse clicks or
+  drags it, Enter or Reset goes back to 100%; it applies as it moves.
+- **The sign-in and Who's watching screens** on a laptop or desktop are drawn at their own size like
+  a web page (browser zoom works; a big window no longer blows them up), follow the size setting, and
+  get a sharper poster wall on high-density screens.
+- **Sharp artwork in browsers.** On the web, posters, stills and the hero and details backgrounds
+  are fetched at the size they are drawn on this screen (the stage's scale × the screen's pixel
+  density, in a few steps), instead of the TV's size: on a Retina laptop the background was fetched
+  at 1280 px wide for a 2880 px wide window, cards at about half their drawn resolution.
+- **Overseerr has its own page.** Settings → Plugins → Overseerr opens a page (on the TV and on
+  phones and tablets) instead of a menu: Your requests, Downloads, the Trending/Popular/Upcoming rows
+  switch, who you're signed in as (and whether you can report problems), Sign in again, Sign out and
+  the Overseerr address. The "Download queue address" row goes once the shared Home server helper
+  setting is there; Downloading then uses the helper's address.
+- **Report a problem: two subtitle reasons.** "Subtitles missing" and "Subtitles burned in" replace
+  "Subtitles missing or burned in" (`reason=subs-missing` / `reason=subs-burned`), so the home server
+  helper can fetch missing subtitles instead of replacing the file.
+- **Browse plugins no longer lists Hello Shelf.** It was an example plugin for testing the catalogue;
+  the catalogue now publishes no example or test plugins (the tests use a fixture copy instead), and
+  an empty catalogue says Overseerr is built in.
+- **Settings is grouped** under section headings: Account & server, This browser (web), Playback,
+  Surprise Me, Plugins, Advanced and About. The headings are labels only: Up and Down skip them.
+  Advanced holds Performance stats (the developer overlay: frames a second, the longest frame, JS
+  heap and DOM nodes, formerly "Frame-rate meter") and Refresh search index. On phones and tablets,
+  Refresh search index moves from This device to a new Advanced group.
+- **Blue no longer turns on the performance overlay.** Outside Live TV (the guide, Browse and the
+  live player, where it opens Browse) Blue does nothing; the overlay is Settings → Advanced →
+  Performance stats.
+- **Continue Watching plays at once**, on the TV, laptops and phones: choosing an episode in Continue
+  Watching or Recently Released Episodes, or a film in Continue Watching, starts it (resuming where it
+  was left) instead of opening its page. Hold OK, right-click, "…" or a long press still offer the
+  page: an episode's menu now has Go to episode and Go to show. Other rows open the page as before.
+- **Up Next starts the next episode from its own resume point**, and with the subtitles and audio
+  language picked earlier in the same player (same show).
 - Live TV's filter row (All, Favourites, Movies, Sports, News) is replaced by the Browse rail and its
   chips; Blue opens Browse on the Live TV tab and in the live player, and does nothing elsewhere (the
   frame-time overlay moved to Settings → Advanced → Performance stats).
@@ -351,7 +293,6 @@ releases are fixes only.
   after a failed tune.
 - The demo server's Live TV has 24 channels with realistic schedules, the lineup, programme details
   and playable tuning (one channel always fails, two have no guide data).
-
 - Player rebuilt after the Apple TV app (with some Netflix): nothing on screen while watching;
   any key brings up the title, a seek bar split into chapters, the times ("−5:35 · Ends at 21:14"),
   round Subtitles / Audio / Next episode icons and Info / Chapters / Episodes tabs. They hide after
@@ -380,6 +321,40 @@ releases are fixes only.
 
 ### Fixed
 
+- **Live TV: Back while "Tuning…" leaves the player** on the first press (it only hid the banner).
+- **Live TV: OK after a failed tune tries the channel again**; the banner's hint says "Try again".
+- **Live TV: last channel survives going back to the guide.** Red and "Back to" return to the
+  channel you left, even from another filter.
+- **Live TV: a failed guide request no longer empties the tab.** The channels show without guide
+  data and can be watched; the guide is asked for again as you move.
+- **Live TV guide:** the time ruler no longer goes blank past 24 h; removing a favourite on
+  Favourites keeps the focus on that row; Right at the end of the loaded hours steps on when they
+  arrive; short programmes show their title cut short instead of empty boxes, and the focused one
+  widens to name it; a failed channel's message no longer runs across the mini guide.
+- **Title pages keep their place.** Marking a title watched keeps the focus on the watched pill
+  (it used to land on whatever pill took that slot). Back from the player after Up Next moved on
+  shows On Deck's season and episode, not the one you started from. Changing season focuses On Deck
+  when it is in that season, and a season that fails to load puts its chip back.
+- **Quick actions on a title page's episode refresh the page:** Mark watched updates the Play pill
+  at once, and after a quick Play the page shows the new progress when you come back.
+- A single-season show has no season row to step through; the episode row carries the season name.
+- Go to show on an episode page opened from its show goes back to it instead of opening a copy.
+- Surprise Me > Details takes the reveal's place (as Play does), so Back returns to the library.
+- Back from a profile's PIN focuses that profile, not the one in use.
+- **Up Next no longer plays the next episode while you are paused**, scrubbing, or in a menu or tab:
+  the countdown waits and carries on when the video plays.
+- **Leaving during the end credits counts as watched** (past a credits marker, not only past 90%),
+  and finishing a title no longer leaves a resume point at the credits. Back, Skip Credits, the Next
+  episode icon and the Next key now agree.
+- **"Skip credits automatically" no longer closes a film or a show's last episode** in its credits;
+  it only moves on to a next episode.
+- **A stream that stops (or never starts) no longer spins forever**: after 20 s a channel is tuned
+  again once, a video shows an error. OK on a player error tries again where it stopped.
+- **A long binge no longer ends after about 20 episodes** (the play queue is fetched again).
+- **CH+/CH- with one channel** (one favourite) no longer retunes the channel you are watching.
+- **Fast-forward or rewind with the Subtitles menu open** closes the menu instead of leaving it stuck.
+- **Paused with the controls hidden, OK plays** (it only brought the controls back).
+- A subtitle file that fails to load after you've left or changed track no longer shows a message.
 - **Continue Watching after watching:** the focus stays on the show (its next episode) instead of
   landing on another title, and the hero follows. Hold OK > Mark as watched clears the title from the
   row at once.

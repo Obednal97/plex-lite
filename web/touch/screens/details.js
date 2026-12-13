@@ -772,6 +772,7 @@
     };
     page.destroy = () => { st.alive = false; onResize.cancel && onResize.cancel(); };
     page.title = P.itemTitle(item) || '';
+    page.itemKey = item.ratingKey; // quick actions leave out this page (T.menu)
     page.details = st; // for tests and debugging
 
     preview();

@@ -616,7 +616,8 @@
     if (!this.visible) return;
     // dim the sharp art once the title block scrolls away or focus is past the episodes/related rows
     var clipped = this.head && this.head.el.classList.contains('zone-clipped');
-    PL.app.backdrop.dim(clipped || this.stack.index >= 3 ? 0.3 : 1);
+    // (laidIndex: the row the page is scrolled to, which a pointer's focus doesn't move)
+    PL.app.backdrop.dim(clipped || this.stack.laidIndex() >= 3 ? 0.3 : 1);
   };
 
   DetailsScreen.prototype.hide = function () {

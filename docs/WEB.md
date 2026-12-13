@@ -149,8 +149,9 @@ The web build works out how it is being driven and shows the controls and hints 
 | `pointer` | A mouse or trackpad (`(hover: hover) and (pointer: fine)`) | Hover instead of the focus plate; hints as keyboard keys (Enter, Esc). |
 | `touch` | A touch screen (`(hover: none) and (pointer: coarse)`) | No focus plate and no key hints. |
 
-**Starting mode.** A TV or console user agent (webOS, Tizen, HbbTV, Fire TV, PlayStation...) is
-`remote`. Otherwise the media queries above pick `touch` or `pointer`, and anything else is `remote`:
+**Starting mode.** A TV or console user agent (webOS, Tizen, HbbTV, Fire TV, Android TV, Google TV,
+Chromecast, VIDAA, NETTV, Roku, Opera TV, PlayStation...) is `remote`, and keeps the TV layout at any
+window width unless Controls is pinned to Touch. Otherwise the media queries above pick `touch` or `pointer`, and anything else is `remote`:
 when unsure, remote, because the focus plate always works, and the first touch or mouse move
 switches over anyway. The TV app never loads this file: it is always `remote` and sets nothing on
 `<html>`.
@@ -339,6 +340,17 @@ input used:
 - **Details buttons** name what they do in a tooltip from their hint ("Shuffle all episodes" under
   Shuffle, "Play from the beginning" under From start).
 
+- **Quick actions open beside the pointer** (right-click or long press), flipped left when there is
+  no room; hold OK from the keys still opens them top right.
+- **A TV's own browser** (Magic Remote cursor) also gets the ‹ › row arrows, and the focus follows the
+  card under the cursor, so the arrows carry on from it.
+- **Screen readers:** cards, tabs, chips and buttons are named buttons, and one polite live region
+  reads out what the keys move to. **Reduced motion** makes the stage's transitions instant.
+
+Tab and Shift+Tab step Right and Left when nothing is being typed (not in the player, where Right
+seeks); a Samsung remote's Return is Back; right-click on the video gives the browser's own menu
+(Picture in Picture).
+
 Arrow keys, Enter or Tab bring the TV's focus plate back and hide all of this (`data-nav="keys"`);
 the next mouse move brings it back. In remote mode (Settings → Controls, TV browsers) and touch mode
 none of it appears, and the TV app never loads these files. The hooks wrap `PL.ui.Shelf`,
@@ -355,10 +367,12 @@ the TV never loads it and the 1920x1080 screens are not reflowed. It reuses the 
 data code (`js/plex.js`, `js/ui.js`'s item helpers, `PL.liveGuide`, `PL.plugins`, `PL.az`...).
 
 **When it takes over.** Windows under 1100 px wide (phones, portrait tablets, a narrow browser
-window), and touch-first devices up to 1400 px (an iPad in landscape: the TV layout doesn't scroll
-by touch). Wider windows and Settings → Controls → Remote keep the TV stage. It is decided again when
-the window changes size or the Controls setting changes, but never while a stage screen (the
-player) is open. Sign-in and the first-run screens stay as they are.
+window) that aren't a TV or console browser, and touch-first devices at any width (an iPad in
+landscape, a Surface in tablet mode: the TV layout doesn't scroll by touch). Wider windows and
+Settings → Controls → Remote keep the TV stage. It is decided again when the window changes size or
+the Controls setting changes; a size change while a stage screen (the player) is open is applied
+when that screen closes. On the laptop layout a touch counts as a click (the mouse layout stays),
+and a one-finger drag steps the rows. Sign-in and the first-run screens stay as they are.
 
 | File | What it does |
 | --- | --- |
