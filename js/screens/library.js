@@ -185,6 +185,14 @@
       shadow: this.screen.shadow,
       loadMore: hub.more ? function (start) { return PL.plex.hubPage(hub, start, 20); } : null,
       onFocusItem: function (item) { self.hero.update(item); },
+      // hold OK > Mark as watched: the rows are asked for again (the title may leave Continue Watching)
+      onLongPress: function (item, repaint) {
+        return ui.longPress(item, function () {
+          repaint();
+          self.loadedAt = 0;
+          self.refresh();
+        });
+      },
       // Continue Watching and Recently Released Episodes play at once (ui.playsOnSelect)
       onSelect: function (item) {
         if (ui.playsOnSelect(hub, item)) PL.app.push(screens.player(item, { offset: item.viewOffset || 0 }));
@@ -271,12 +279,13 @@
         return shelf;
       });
       self.hubs = hubs;
-      if (same) return;
-      self.baseZones = base;
-      var row = self.stack.current();
-      self.setRows();
+      if (!same) {
+        self.baseZones = base;
+        self.setRows();
+      }
+      // the focused card may be another title now (its show's next episode): the hero follows
       var z = self.stack.current();
-      if (z !== row && z && z.current() && self.screen.visible) self.hero.update(z.current());
+      if (z && z.current() && self.screen.visible) self.hero.update(z.current());
     }, function () { /* keep what is on screen */ });
   };
 
@@ -287,7 +296,8 @@
     if (!on) this.screen.shadow.hide();
   };
 
-  RecommendedMode.prototype.scrolled = function () { return this.focused && this.stack.index > 0; };
+  RecommendedMode.prototype.scrolled = function () { return this.focused && this.stack.laidIndex() > 0; };
+  RecommendedMode.prototype.toTop = function () { this.stack.moveTo(this.stack.nextFocusable(0, 1)); };
 
   RecommendedMode.prototype.show = function () {
     var z = this.stack.current();
@@ -336,7 +346,11 @@
       shadow: screen.shadow,
       anchor: 90,
       fetchPage: function (start, size) { return self.fetch(start, size); },
-      onLoaded: function (total) { self.onLoaded(total); },
+      // (again: the count changed on a refresh, so the A–Z offsets did too)
+      onLoaded: function (total, again) {
+        self.onLoaded(total);
+        if (again) self.loadLetters();
+      },
       // the first page failed: nothing to show, so Try again; a later page is asked for again when
       // scrolled to, and its error must not cover the grid
       onError: function (err) {
@@ -352,6 +366,8 @@
     });
     this.grid.el.style.top = '320px';
     this.el.appendChild(this.grid.el);
+    // the pointer on a poster: the grid has the focus (from the filters or the rail)
+    this.grid.el.addEventListener('mouseover', function (e) { if (e.plZone && self.area !== 'grid') self.focusArea('grid'); });
     // A–Z rail (js/az.js): title sort only
     this.rail = new PL.az.Rail({ onPick: function (slot) { self.jump(slot, [slot]); } });
     this.el.appendChild(this.rail.el);
@@ -542,7 +558,13 @@
   };
 
   AllMode.prototype.scrolled = function () {
-    return this.focused && (this.area === 'grid' || this.area === 'rail') && this.grid.rowOf(this.grid.index) > 0;
+    return this.focused && (this.area === 'grid' || this.area === 'rail') && this.grid.rowOf(this.grid.laidIndex()) > 0;
+  };
+
+  // the top row, in the same column
+  AllMode.prototype.toTop = function () {
+    this.focusArea('grid');
+    this.grid.move(this.grid.index % this.grid.cols);
   };
 
   AllMode.prototype.applyScroll = function (scrolled) {
@@ -553,6 +575,7 @@
   AllMode.prototype.show = function () {
     var item = this.grid.items[this.grid.index];
     PL.app.backdrop.set(item ? ui.ambient(ui.artPath(item)) : null, 'ambient');
+    this.grid.refreshPages();
   };
 
   AllMode.prototype.key = function (code) {
@@ -655,11 +678,13 @@
     this.grid.setFocused(on);
     if (!on) this.screen.shadow.hide();
   };
-  CollectionsMode.prototype.scrolled = function () { return this.focused && this.grid.rowOf(this.grid.index) > 0; };
+  CollectionsMode.prototype.scrolled = function () { return this.focused && this.grid.rowOf(this.grid.laidIndex()) > 0; };
+  CollectionsMode.prototype.toTop = function () { this.grid.move(this.grid.index % this.grid.cols); };
   CollectionsMode.prototype.applyScroll = function (scrolled) { this.count.classList.toggle('faded', scrolled); };
   CollectionsMode.prototype.show = function () {
     var item = this.grid.items[this.grid.index];
     PL.app.backdrop.set(item ? ui.ambient(item.art || item.thumb) : null, 'ambient');
+    this.grid.refreshPages();
   };
   CollectionsMode.prototype.key = function (code) { return this.grid.total > 0 ? this.grid.key(code) : this.empty.key(code); };
   CollectionsMode.prototype.hide = function () { this.ambient.cancel(); };
@@ -705,6 +730,12 @@
     this.subnav.track.appendChild(this.surpriseBtn);
     this.area = 'content';
     this.mode = null;
+    // the pointer on a card (ui.js marks the event) brings the focus there from the tabs or sub-nav
+    this.modeHost.addEventListener('mouseover', function (e) {
+      if (!e.plZone || (self.area === 'content' && !PL.app.tabsFocused)) return;
+      PL.app.blurTabs(true);
+      self.focusArea('content');
+    });
     this.setMode(selected);
   }
 
@@ -817,6 +848,11 @@
       this.focusArea('subnav');
       handled = true;
     }
+    // Back on a scrolled page goes to its top first; Back at the top goes to the tabs (js/app.js)
+    if (!handled && PL.isBack(code) && this.mode.scrolled()) {
+      this.mode.toTop();
+      handled = true;
+    }
     this.updateHeader();
     return handled;
   };
@@ -894,7 +930,7 @@
       },
       onFocusItem: function (item) {
         ambient(item);
-        var scrolled = grid.rowOf(grid.index) > 0;
+        var scrolled = grid.rowOf(grid.laidIndex()) > 0;
         headHost.classList.toggle('faded', scrolled);
         count.classList.toggle('faded', scrolled);
       },
@@ -909,6 +945,7 @@
       show: function () {
         var item = grid.items[grid.index];
         PL.app.backdrop.set(item ? ui.ambient(ui.artPath(item)) : null, 'ambient');
+        grid.refreshPages();
         if (area === 'pill') pill.classList.add('focused');
         else grid.setFocused(true);
         status.setFocused(true);
