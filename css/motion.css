@@ -20,10 +20,9 @@
 .shelf-track, .vstack, .grid-inner, .chip-track, .lg-track, .lg-ruler-track { transition: transform var(--t-scroll) var(--spring); }
 .shelf-track.glide, .vstack.glide, .grid-inner.glide { transition: transform 380ms var(--glide); }
 .card-inner { transition: transform var(--t-pop) var(--spring); }
-/* the shadow travels on the card's pop, so it lands as the card lifts (on key repeat it glides on) */
-.focus-shadow { transition: transform var(--t-pop) var(--spring), opacity 200ms var(--spring); }
-.focus-shadow.glide { transition: transform var(--t-pop) var(--glide), opacity 200ms var(--spring); }
-.focus-shadow.instant { transition: none; } /* moving to another row: lands at once */
+/* a shadow grows and settles with its card (ui.FocusShadow): it exists only while the card is lifted */
+.focus-shadow { transition: transform var(--t-pop) var(--spring), opacity var(--t-pop) var(--spring); }
+.focus-shadow.instant { transition: none; }
 .card-meta { transition: opacity 200ms var(--spring), transform var(--t-pop) var(--spring); }
 .btn, .key, .row, .sheet-row { transition: transform var(--t-pop) var(--spring), background-color 160ms linear, color 160ms linear; }
 
@@ -65,6 +64,9 @@
 }
 .chip-row.sliding .chip.selected { color: var(--text); }
 .chip-row.sliding .chip.focused { color: var(--focus-ink); }
+.chip-row.filter-bar .chip.selected { background: var(--glass-hi); transition: background-color 120ms linear, color 140ms linear 90ms; }
+.chip-row.filter-bar .chip.selected.focused { background: transparent; }
+.pointer .chip-row.filter-bar .chip.selected.focused { background: var(--glass-hi); }
 /* Pointer (Magic Remote): as on every other pill, the chip under the pointer takes the plate, and the
    keys' capsule stands down so there is one highlight; the rules above would otherwise clear the
    hovered chip's ground and leave its dark ink on nothing. */

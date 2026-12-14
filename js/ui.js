@@ -94,32 +94,48 @@
 
   // ---- Shared focus shadow ---------------------------------------------------------------------
 
-  // One per screen. Re-parented into whichever track holds the focused card, so it rides the
-  // track's transform and only its own transform changes when focus moves.
+  // One pair per screen, living in the track that holds its card so it rides the track's transform.
+  // A shadow never slides between cards (sliding, it passed over the card being left, which drops
+  // below it at once while still shrinking): the old card's settles and fades with it, and the
+  // other element grows in place under the new card, on the card's own lift.
   function FocusShadow() {
     this.el = PL.el('div', 'focus-shadow');
+    this.spare = PL.el('div', 'focus-shadow');
   }
 
-  // On a jump to another track the shadow is placed without a transition (re-enabled next frame)
-  // rather than forcing a synchronous layout.
+  function shadowAt(el, x, y, scale, opacity) {
+    el.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0) scale(' + scale + ')';
+    el.style.opacity = opacity;
+  }
+
   // round: circular cards (people) get a circular shadow
   FocusShadow.prototype.place = function (parent, x, y, w, h, scale, round) {
-    this.el.style.borderRadius = round ? '50%' : '';
-    if (this.el.parentNode !== parent) {
-      var el = this.el;
-      el.classList.add('instant');
-      parent.appendChild(el);
-      requestAnimationFrame(function () { requestAnimationFrame(function () { el.classList.remove('instant'); }); });
+    var el = this.el;
+    var moved = el.parentNode !== parent || x !== this.x || y !== this.y;
+    if (moved) {
+      this.hide();
+      this.el = this.spare;
+      this.spare = el;
+      el = this.el;
     }
-    ui.glide(this.el, this);
-    this.el.style.width = w + 'px';
-    this.el.style.height = h + 'px';
-    this.el.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0) scale(' + scale + ')';
-    this.el.style.opacity = '1';
+    el.style.borderRadius = round ? '50%' : '';
+    el.style.width = w + 'px';
+    el.style.height = h + 'px';
+    if (moved) {
+      // start from the card at rest, committed (a style flush, no layout) before it grows
+      el.classList.add('instant');
+      if (el.parentNode !== parent) parent.appendChild(el);
+      shadowAt(el, x, y, 1, '0');
+      void getComputedStyle(el).opacity;
+      el.classList.remove('instant');
+      this.x = x;
+      this.y = y;
+    }
+    shadowAt(el, x, y, scale, '1');
   };
 
   FocusShadow.prototype.hide = function () {
-    this.el.style.opacity = '0';
+    if (this.x !== undefined) shadowAt(this.el, this.x, this.y, 1, '0');
   };
 
   ui.FocusShadow = FocusShadow;
@@ -552,20 +568,29 @@
     this.rects = null;
   }
 
-  Glider.prototype.measure = function (nodes) {
+  // null while the bar is not laid out (built before it was in the page, screen still parked): then
+  // `again` runs on a later frame (up to 30), so the marks are placed once it is
+  Glider.prototype.measure = function (nodes, again) {
     if (this.rects && this.rects.length === nodes.length && this.rects.w) return this.rects;
     var twoD = this.twoD;
     var rects = nodes.map(function (n) {
       return twoD ? { x: n.offsetLeft, y: n.offsetTop, w: n.offsetWidth, h: n.offsetHeight } : { x: n.offsetLeft, w: n.offsetWidth };
     });
     var total = rects.reduce(function (a, r) { return a + r.w; }, 0);
-    if (!total) return null; // not laid out yet (screen still parked)
+    if (!total) {
+      var self = this;
+      if (again && !this.retry && (this.tries = (this.tries || 0) + 1) <= 30) {
+        this.retry = requestAnimationFrame(function () { self.retry = 0; again(); });
+      }
+      return null;
+    }
+    this.tries = 0;
     rects.w = total;
     this.rects = rects;
     return rects;
   };
 
-  Glider.prototype.invalidate = function () { this.rects = null; };
+  Glider.prototype.invalidate = function () { this.rects = null; this.tries = 0; };
 
   Glider.prototype.place = function (el, r, on, land) {
     if (!r) {
@@ -801,16 +826,10 @@
       n.classList.toggle('focused', self.focused && i === self.index);
       n.classList.toggle('selected', i === self.selected);
     });
-    var rects = this.glider.measure(this.nodes);
-    if (!rects) {
-      // built before it was in the page (details, library): place the plate once it is laid out,
-      // so the chosen chip has its plate before the row is first focused
-      if (!this.retry && (this.tries = (this.tries || 0) + 1) <= 30) {
-        this.retry = requestAnimationFrame(function () { self.retry = 0; self.paint(); });
-      }
-      return;
-    }
-    this.tries = 0;
+    // built before it was in the page (details, library): the plate is placed once it is laid out,
+    // so the chosen chip has its plate before the row is first focused
+    var rects = this.glider.measure(this.nodes, this.paint.bind(this));
+    if (!rects) return;
     this.glider.plate(rects[this.selected]);
     this.glider.cap(this.focused ? rects[this.index] : null);
     // keep the focused chip on screen when there are many (long-running shows)
@@ -1179,9 +1198,10 @@
     return true;
   };
 
-  // Jumps straight to item `index` (the A–Z rail). There is no scroll across the gap: the grid and the
-  // focus shadow land at once, the rows around the target appear as placeholder frames, and only the
-  // page(s) holding them are fetched (render() asks for them); posters fill in as they arrive.
+  // Jumps straight to item `index` (the A–Z rail). There is no scroll across the gap: the grid lands
+  // at once and the old card's shadow goes at once, the rows around the target appear as placeholder
+  // frames, and only the page(s) holding them are fetched (render() asks for them); posters fill in
+  // as they arrive.
   Grid.prototype.jumpTo = function (index) {
     if (this.total <= 0) return false;
     index = PL.clamp(index, 0, this.total - 1);

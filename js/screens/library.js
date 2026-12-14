@@ -30,19 +30,25 @@
 
   // ---- Filter bar: chips that open pickers -------------------------------------------------------
 
+  // Focus travels on the same capsule as the tabs and chip rows (ui.Glider); there is no single
+  // choice, so no plate: an active filter keeps its own ground (css/motion.css).
   function FilterBar() {
-    this.el = PL.el('div', 'chip-row');
+    this.el = PL.el('div', 'chip-row sliding filter-bar');
     this.track = PL.el('div', 'chip-track');
     this.el.appendChild(this.track);
+    this.glider = new ui.Glider(this.track);
     this.height = 88;
     this.index = 0;
     this.focused = false;
     this.items = [];
+    this.nodes = [];
   }
 
   // items: [{label, value, active, action}]
   FilterBar.prototype.set = function (items) {
-    PL.clear(this.track);
+    var track = this.track;
+    this.nodes.forEach(function (n) { track.removeChild(n); });
+    this.glider.invalidate();
     this.items = items;
     var self = this;
     this.nodes = items.map(function (it, i) {
@@ -60,6 +66,8 @@
   FilterBar.prototype.paint = function () {
     var self = this;
     this.nodes.forEach(function (n, i) { n.classList.toggle('focused', self.focused && i === self.index); });
+    var rects = this.glider.measure(this.nodes, this.paint.bind(this));
+    if (rects) this.glider.cap(this.focused ? rects[this.index] : null);
   };
 
   FilterBar.prototype.setFocused = function (on) {
@@ -749,7 +757,7 @@
       setTimeout(function () { if (old.parentNode) old.parentNode.removeChild(old); }, 90);
     }
     this.shadow.hide();
-    if (this.shadow.el.parentNode) this.shadow.el.parentNode.removeChild(this.shadow.el);
+    [this.shadow.el, this.shadow.spare].forEach(function (el) { if (el.parentNode) el.parentNode.removeChild(el); });
     this.modeIndex = i;
     sessionModes[this.section.key] = MODES[i].value;
     this.mode = MODES[i].make(this);
