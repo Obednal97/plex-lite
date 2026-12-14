@@ -512,6 +512,8 @@
     }
     on('playing', function () {
       var was = self.state;
+      var seek = self.seekStart;
+      self.seekStart = null;
       clearTimeout(self.stallTimer);
       self.retuned = false;
       self.setStatus(null);
@@ -519,8 +521,9 @@
       self.report();
       self.paintState();
       self.playback('playing');
-      // a new stream or a resume brings the controls up; recovering from a stall doesn't
-      if (was !== 'playing' || !self.osdHidden) self.showOsd();
+      // a new stream or a resume brings the controls up; recovering from a stall, or a seek's restart
+      // made with them hidden (Skip Intro), doesn't
+      if (seek ? !seek.quiet : was !== 'playing' || !self.osdHidden) self.showOsd();
       // a stream that restarted under a scrub (a hold during the restart) waits under it
       if (self.scrubState) v.pause();
     });
@@ -1763,9 +1766,12 @@
   };
 
   // offsetMs: where to start. Asks the server how to play, then points the video at it.
-  Player.prototype.start = function (offsetMs) {
+  // seek: a seek restarts the stream (seekNow), which keeps the controls as they were. (It starts at
+  // the keyframe before the target, a few seconds early: the TV can't land between keyframes.)
+  Player.prototype.start = function (offsetMs, seek) {
     var self = this;
     if (this.state === 'stopped') return;
+    this.seekStart = seek ? { quiet: this.osdHidden } : null;
     // A restart (seek, track change) gets a new session id, so the old one is reported stopped
     // where it was (Plex would list it as playing for minutes; seen on the TV too).
     if (!this.live && this.session && this.full && this.lastReported && this.lastReported !== 'stopped') {
@@ -1859,13 +1865,18 @@
     this.stallTimer = setTimeout(function () {
       if (self.state !== 'loading' && !(self.state === 'playing' && Math.abs(self.video.currentTime - at) < 1)) return;
       PL.warn('stream stalled', self.state);
-      if (self.live && !self.retuned) {
-        self.tune(self.live.channel);
-        self.retuned = true;
-      } else {
-        self.fail(new Error(self.live ? 'The channel stopped' : 'The stream stopped. Check the connection to the Plex server.'));
-      }
+      self.streamLost();
     }, this.state === 'loading' ? START_MS : STALL_MS);
+  };
+
+  // The server's stream stopped (a stall, or an error from it): a channel is tuned again once.
+  Player.prototype.streamLost = function () {
+    if (this.live && !this.retuned) {
+      this.tune(this.live.channel);
+      this.retuned = true;
+    } else {
+      this.fail(new Error(this.live ? 'The channel stopped' : 'The stream stopped. Check the connection to the Plex server.'));
+    }
   };
 
   // Why the server converts this stream, for the Info tab.
@@ -2287,14 +2298,14 @@
     } else if (immediate) {
       clearTimeout(this.jumpTimer);
       this.jumpTarget = null;
-      this.start(target * 1000);
+      this.start(target * 1000, true);
     } else {
       this.jumpTarget = target;
       clearTimeout(this.jumpTimer);
       this.jumpTimer = setTimeout(function () {
         var t = self.jumpTarget;
         self.jumpTarget = null;
-        if (t != null && self.state !== 'stopped') self.start(t * 1000);
+        if (t != null && self.state !== 'stopped') self.start(t * 1000, true);
       }, JUMP_RESTART_MS);
     }
     this.paintSoon();
@@ -2863,6 +2874,10 @@
       this.start(this.intendedPosition() * 1000);
       return;
     }
+    // a converted stream is one the TV plays: an error from it is the server going away (the TV
+    // says code 3 when the network drops), unless the file already failed playing directly. In a
+    // browser only hls.js's load failures say so.
+    if (this.mode === 'transcode' && !this.retried && (why ? /Load(Error|TimeOut)$/.test(why) : !PL.isWeb)) return this.streamLost();
     this.fail(new Error('This video could not be played ' + (PL.isWeb ? 'in this browser' : 'on the TV') + (err ? ' (code ' + err.code + ')' : '')));
   };
 

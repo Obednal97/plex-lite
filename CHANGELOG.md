@@ -321,6 +321,10 @@ releases are fixes only.
 
 ### Fixed
 
+- **Skip Intro on a converted stream no longer brings the controls up** (the stream's restart
+  showed them).
+- **Live TV: a stream that drops is tuned again once**, as a stall is; a converted stream that
+  errors says to check the connection rather than "could not be played on the TV".
 - **Live TV: Back while "Tuning…" leaves the player** on the first press (it only hid the banner).
 - **Live TV: OK after a failed tune tries the channel again**; the banner's hint says "Try again".
 - **Live TV: last channel survives going back to the guide.** Red and "Back to" return to the

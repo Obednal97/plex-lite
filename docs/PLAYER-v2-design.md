@@ -113,7 +113,7 @@ Leaving, Skip Credits, the natural end, the Next episode icon and the media Next
 
 **Errors:** a stream that stops delivering for 20 s, or that gets no data for 45 s while starting (a slow server
 conversion keeps it waiting while data arrives), fails with a message (a Live TV channel is tuned again once first,
-once per tune). OK on the error tries again where it stopped; Back leaves and saves that point.
+once per tune). An error from a converted stream counts the same (the TV says code 3 when the network drops). OK on the error tries again where it stopped; Back leaves and saves that point.
 A binge that reaches the end of the play queue's window (the server sends about 20 items) asks for a new one.
 
 ## Remote

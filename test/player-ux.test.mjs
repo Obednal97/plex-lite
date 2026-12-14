@@ -328,6 +328,51 @@ test('player: paused with the controls hidden, OK plays', () => {
   assert.equal(L.keyAction({ ...c, cta: 'pill' }, 'ok'), 'cta-press');
 });
 
+const converted = (E) => {
+  const base = E.handler;
+  E.handler = (m, path, params) => /decision$/.test(path)
+    ? Promise.resolve({ Metadata: [{ Media: [{ Part: [{ decision: 'transcode' }] }] }] }) : base(m, path, params);
+};
+
+test('player: a seek on a converted stream leaves hidden controls hidden', async (t) => {
+  const E = stage(t);
+  converted(E);
+  const p = E.open('21');
+  await run(t, 200);
+  E.playing(p, 40);
+  p.hideOsd();
+  p.seekTo(60); // Skip Intro, FF: the stream restarts at 60
+  await run(t, 200);
+  assert.equal(p.state, 'loading');
+  E.playing(p, 56); // the server's stream starts at the keyframe before it (seen on the TV)
+  assert.equal(p.osdHidden, true, 'no controls over the picture');
+  p.exit();
+});
+
+test('player: a converted stream that errors names the connection, not the TV', async (t) => {
+  const E = stage(t);
+  converted(E);
+  const p = E.open('21');
+  await run(t, 200);
+  E.playing(p, 40);
+  p.video.setAttribute('src', p.video.src); // (the fake DOM keeps a property apart from the attribute)
+  p.video.error = { code: 3 }; // what the TV reports when the server goes away
+  p.video.dispatch('error');
+  assert.equal(p.state, 'error');
+  assert.match(p.statusText.textContent, /Check the connection to the Plex server/);
+  p.exit();
+  // the web build: hls.js names its failure; only a load failure is the connection
+  for (const [why, text] of [['fragLoadError', /Check the connection/], ['bufferAddCodecError', /could not be played/]]) {
+    const q = E.open('21');
+    await run(t, 200);
+    E.playing(q, 40);
+    q.video.setAttribute('src', q.video.src);
+    q.onVideoError(why);
+    assert.match(q.statusText.textContent, text, why);
+    q.exit();
+  }
+});
+
 // ---- Live TV ----------------------------------------------------------------------------------------
 
 const chans = [1, 2].map((i) => ({ identifier: 'c' + i, id: i, vcn: String(i), title: 'Ch ' + i, thumb: null }));
@@ -383,6 +428,26 @@ test('live player: a channel that stops sending is tuned again once, then fails'
   await run(t, 45500);
   assert.deepEqual(E.tunes(), ['c1', 'c1', 'c2', 'c2']);
   assert.equal(p.state, 'loading');
+  p.exit();
+});
+
+test('live player: a channel whose stream errors is tuned again once, then fails', async (t) => {
+  const E = stage(t);
+  const open = live(E);
+  const p = open(0, chans);
+  await run(t, 200);
+  E.playing(p, 1);
+  p.video.setAttribute('src', p.video.src);
+  p.video.error = { code: 3 };
+  p.video.dispatch('error');
+  await run(t, 200);
+  assert.deepEqual(E.tunes(), ['c1', 'c1']);
+  assert.equal(p.state, 'loading');
+  p.video.setAttribute('src', p.video.src);
+  p.video.dispatch('error'); // the new stream fails too, before it plays
+  assert.equal(p.state, 'error');
+  assert.match(p.statusText.textContent, /The channel stopped/);
+  assert.deepEqual(E.tunes(), ['c1', 'c1']);
   p.exit();
 });
 
