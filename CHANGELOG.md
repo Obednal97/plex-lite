@@ -321,6 +321,9 @@ releases are fixes only.
 
 ### Fixed
 
+- **Phone: Report a problem on part-watched films.** A film with From start, Trailer, Watched and
+  Audio & subs had no room left for a plugin's button, so it was only in the "…" menu. Plugin buttons
+  now go on a second line.
 - **Skip Intro on a converted stream no longer brings the controls up** (the stream's restart
   showed them).
 - **Live TV: a stream that drops is tuned again once**, as a stall is; a converted stream that

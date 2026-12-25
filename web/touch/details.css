@@ -38,9 +38,8 @@
 .t-det-track .t-progress { left: 0; right: 0; bottom: 0; background: rgba(255, 255, 255, 0.22); }
 .t-det-left { flex: none; margin-left: 10px; font-size: 12px; font-weight: 600; color: var(--t-text-2); }
 
-/* the round actions: four across a phone (five when a plugin adds one) */
-.t-det-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 18px; }
-.t-det-actions.t-det-actions-many { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+/* the round actions: four across a phone, plugins' on a second line when those are taken */
+.t-det-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: 14px; margin-top: 18px; }
 .t-det-actions .t-btn-action { min-width: 0; width: 100%; padding: 2px 0; }
 .t-det-actions .t-btn-action .t-btn-label { margin-top: 7px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 12px; font-weight: 600; }
 

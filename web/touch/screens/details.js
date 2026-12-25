@@ -352,13 +352,10 @@
         tracks: () => ui.button({ kind: 'action', icon: 'cc', label: 'Audio & subs', action: tracksSheet }),
       };
       ids.forEach((id) => row.appendChild(btns[id]()));
-      // plugin actions (e.g. Overseerr's "Report a problem") join the row while it has room (four
-      // across a phone, as P2; a fifth would cut the labels short); the "…" menu always lists them
-      const room = (document.documentElement.classList.contains('t-phone') ? 4 : 7) - ids.length;
-      st.plugins.slice(0, Math.max(0, room)).forEach((a) => {
+      // plugin actions (e.g. Overseerr's "Report a problem") follow, on a second line when four fill the first
+      st.plugins.forEach((a) => {
         row.appendChild(ui.button({ kind: 'action', icon: 'sparkle', label: a.label, action: () => a.run() }));
       });
-      row.classList.toggle('t-det-actions-many', row.children.length > 4);
       return row;
     }
 

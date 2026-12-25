@@ -298,6 +298,18 @@ describe('touch screens in a browser (phone)', { skip: !RUN && 'set PLEXLITE_BRO
     await page.done();
   });
 
+  test('a plugin\'s action has a button on a title page whose own four fill the row', async () => {
+    const page = await phone();
+    await page.evaluate(() => {
+      PL.plugins.actions = () => [{ label: 'Report a problem', run() {} }];
+      return PL.plex.get('/library/sections/1/all').then((mc) => PL.touch.open(mc.Metadata.find((m) => m.title === 'Night of the Living Dead')));
+    });
+    await page.waitForFunction(() => PL.touch.top().details && PL.touch.top().details.loaded);
+    const labels = await page.locator('.t-page:not([hidden]) .t-det-actions button').allTextContents();
+    assert.deepEqual(labels, ['From start', 'Trailer', 'Watched', 'Audio & subs', 'Report a problem']);
+    await page.done();
+  });
+
   test('Shuffle and a show\'s Play open the player inside the tap, then play an episode (#30)', async () => {
     const page = await phone();
     await page.evaluate(() => PL.plex.get('/library/sections/2/all').then((mc) => PL.touch.open(mc.Metadata[0])));
