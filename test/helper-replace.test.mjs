@@ -126,7 +126,7 @@ test('replace: poor quality film → keep the file, grab the better copy, blockl
     assert.deepEqual(await t.helper.reports.watch(), [], 'still downloading');
     t.w.importMovie(7, 'Example.Film.2020.1080p.BluRay-GOOD.mkv');
     assert.deepEqual(await t.helper.reports.watch(), [{ id: 1, outcome: 'replaced' }]);
-    assert.match(t.w.comments(1)[1], /^Fixed automatically: the file is now `Example\.Film\.2020\.1080p\.BluRay-GOOD\.mkv` \(from `Example\.Film\.2020\.1080p\.BluRay-GOOD`, Bluray-1080p\)/);
+    assert.equal(t.w.comments(1)[1], 'Fixed automatically: the file is now `Example.Film.2020.1080p.BluRay-GOOD.mkv` (Bluray-1080p). If it\'s still wrong, report it again.');
     assert.equal(t.w.seerr.issues.get(1).status, 2);
     assert.equal(t.helper.state.pending().length, 0);
     assert.equal(t.helper.state.data.handled[1].outcome, 'replaced');
@@ -227,7 +227,7 @@ test('watch: a download that vanished is reported after 10 minutes and a second 
     t.clock.advance(11 * MIN);
     assert.deepEqual(await t.helper.reports.watch(), []);
     assert.deepEqual(await t.helper.reports.watch(), [{ id: 1, outcome: 'replace_gone' }]);
-    assert.match(t.w.comments(1)[1], /never arrived/);
+    assert.match(t.w.comments(1)[1], /^Not fixed automatically: the new copy `Better\.BluRay` never arrived .* No other copy to try: 1 releases found: 1 the same release\./);
   } finally { await t.close(); }
 });
 
@@ -332,4 +332,62 @@ test('replace: among better copies, one in the title\'s language only comes befo
   ];
   assert.equal(pickRelease({ reason: 'video-quality', releases, profile: PROFILE, current, scope: 'movie', language: 'English' }).release.title, 'English.WEB.1080p');
   assert.equal(pickRelease({ reason: 'video-quality', releases: releases.slice(0, 1), profile: PROFILE, current, scope: 'movie', language: 'English' }).release.title, 'Dual.BluRay.1080p', 'still taken when it is the only better one');
+});
+
+test('watch: a replacement that never arrived is retried with the next best copy, and the comment names what arrived', async () => {
+  const t = await movieWorld();
+  try {
+    const R = t.w.radarr;
+    R.releases = [rel({ guid: 'A', title: 'Dead.Torrent.BluRay', quality: 'Bluray-1080p', seeders: 900 }), rel({ guid: 'B', title: 'Next.WEB.1080p.Repack', quality: 'WEBRip-1080p', extra: { movieId: 7, quality: q('WEBRip-1080p', 2) } })];
+    movieIssue(t);
+    assert.equal((await t.helper.reports.processIssue(1)).outcome, 'replacing');
+    assert.deepEqual(R.grabbed.map((g) => g.guid), ['A']);
+    R.queue = []; // the dead torrent was removed (Cleanuparr)
+    t.clock.advance(11 * MIN);
+    assert.deepEqual(await t.helper.reports.watch(), []);
+    assert.deepEqual(await t.helper.reports.watch(), [{ id: 1, outcome: 'replace_retry' }]);
+    assert.deepEqual(R.grabbed.map((g) => g.guid), ['A', 'B']);
+    assert.deepEqual(R.searches.length, 2);
+    assert.match(t.w.comments(1)[1], /^`Dead\.Torrent\.BluRay` never arrived .*, so now downloading `Next\.WEB\.1080p\.Repack` \(WEBRip-1080p, 4\.0 GB\) instead/);
+    assert.equal(t.w.seerr.issues.get(1).status, 1);
+    assert.deepEqual(R.deleted, []);
+    t.w.importMovie(7, 'Example Film (2020) WEBRip-1080p.mkv', 'WEBRip-1080p');
+    assert.deepEqual(await t.helper.reports.watch(), [{ id: 1, outcome: 'replaced' }]);
+    assert.match(t.w.comments(1)[2], /^Fixed automatically: the file is now `Example Film \(2020\) WEBRip-1080p\.mkv` \(WEBRip-1080p\)\./);
+  } finally { await t.close(); }
+});
+
+test('watch: retries stop after REPLACE_RETRIES, and the comment lists every copy tried', async () => {
+  const t = await movieWorld({ env: { REPLACE_RETRIES: '1' } });
+  try {
+    const R = t.w.radarr;
+    R.releases = ['A', 'B', 'C'].map((g, i) => rel({ guid: g, title: `Copy.${g}.BluRay`, quality: 'Bluray-1080p', seeders: 100 - i }));
+    movieIssue(t);
+    await t.helper.reports.processIssue(1);
+    const vanish = async () => {
+      R.queue = [];
+      t.clock.advance(11 * MIN);
+      await t.helper.reports.watch();
+      return t.helper.reports.watch();
+    };
+    assert.deepEqual(await vanish(), [{ id: 1, outcome: 'replace_retry' }]);
+    assert.deepEqual(await vanish(), [{ id: 1, outcome: 'replace_gone' }]);
+    assert.deepEqual(R.grabbed.map((g) => g.guid), ['A', 'B'], 'no third copy');
+    assert.match(t.w.comments(1)[2], /^Not fixed automatically: tried `Copy\.A\.BluRay`, `Copy\.B\.BluRay`, and none of them arrived/);
+    assert.equal(t.helper.state.pending().length, 0);
+  } finally { await t.close(); }
+});
+
+test('watch: a replacement Radarr fetched itself (after the first one died) still resolves the report', async () => {
+  const t = await movieWorld();
+  try {
+    await replacing(t);
+    t.w.radarr.queue = [{ id: 950, movieId: 7, title: 'Radarr.Picked.This.1080p', trackedDownloadState: 'downloading', statusMessages: [] }];
+    t.clock.advance(30 * MIN);
+    assert.deepEqual(await t.helper.reports.watch(), [], 'something is downloading: wait, no retry');
+    t.w.importMovie(7, 'Radarr.Picked.This.1080p.mkv', 'WEBRip-1080p');
+    assert.deepEqual(await t.helper.reports.watch(), [{ id: 1, outcome: 'replaced' }]);
+    assert.match(t.w.comments(1)[1], /^Fixed automatically: the file is now `Radarr\.Picked\.This\.1080p\.mkv` \(WEBRip-1080p\)\./);
+    assert.equal(t.w.radarr.grabbed.length, 1);
+  } finally { await t.close(); }
 });

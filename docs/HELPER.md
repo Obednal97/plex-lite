@@ -121,12 +121,19 @@ watchable copy, so nothing is deleted:
    Radarr swaps it in when it finishes…, and this report is closed then."
 6. Every `REPLACE_CHECK_MINUTES` (5) and on start, the helper looks at each replacement:
    - the film's (or every episode's) file is a new one → "Fixed automatically: the file is now
-     `<file>`…", resolved;
+     `<file>` (Bluray-1080p)…", resolved. It names the file that arrived, which isn't always the
+     release the helper grabbed: when a queue cleaner removes a dead torrent, Sonarr/Radarr may
+     fetch another copy themselves, and the report is resolved by that one;
    - the download sits in the queue as import blocked or failed, on two checks in a row → "the new
      copy downloaded, but Radarr won't swap it in (Radarr says: …)", left open. This is what happens
      when a profile won't import it over the current file;
-   - it's no longer in the queue and the file hasn't changed (removed, failed, a lure Cleanuparr
-     deleted), 10 minutes after the grab and on two checks → "never arrived", left open;
+   - it's no longer in the queue and the file hasn't changed (removed, failed, a dead torrent or a
+     lure a queue cleaner deleted), 10 minutes after the grab and on two checks → the helper searches
+     again and grabs the next best copy, leaving out every copy it already tried, up to
+     `REPLACE_RETRIES` (2) more times ("`<release>` never arrived…, so now downloading `<next>`
+     instead"). Indexers' seeder counts are often stale, so a pick can be a dead torrent. When
+     there's nothing left to try, or the retries are used up → "tried `A`, `B`, and none of them
+     arrived", left open. No retry when some episodes of a season were already replaced;
    - after `REPLACE_WAIT_HOURS` (48) → left open with a comment;
    - a person resolved or deleted the report meanwhile → dropped quietly.
 

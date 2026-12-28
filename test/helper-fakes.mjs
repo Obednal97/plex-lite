@@ -342,6 +342,7 @@ function sonarrHandler(w) {
         return S.releases.filter((x) => (q.get('episodeId') ? x.episodeIds && x.episodeIds.includes(num(q.get('episodeId')))
           : x.seriesId === num(q.get('seriesId')) && x.seasonNumber === num(q.get('seasonNumber'))));
       }
+      if ((r = m(p, /^\/series\/(\d+)$/))) return S.series.find((x) => x.id === Number(r[1]));
       if (p === '/series') return S.series.filter((x) => !q.get('tvdbId') || x.tvdbId === num(q.get('tvdbId')));
       if (p === '/episode') {
         return S.episodes.filter((e) => e.seriesId === num(q.get('seriesId')) && (q.get('seasonNumber') == null || e.seasonNumber === num(q.get('seasonNumber'))));

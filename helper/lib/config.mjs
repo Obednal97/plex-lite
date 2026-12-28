@@ -74,6 +74,8 @@ export function readConfig(env = process.env) {
     // a replacement not in after this long is left for a person; checked every N minutes
     replaceWaitHours: int(env.REPLACE_WAIT_HOURS, 48, 1, 24 * 30),
     replaceCheckMinutes: int(env.REPLACE_CHECK_MINUTES, 5, 1, 1440),
+    // a replacement that never arrived: grab the next best copy this many more times
+    replaceRetries: int(env.REPLACE_RETRIES, 2, 0, 5),
     // a film or episode whose file has no download history at all: delete + search without a
     // blocklist (the owner's choice), or leave it for a person. Unset = redownload; a value that
     // isn't understood = manual.
@@ -112,7 +114,7 @@ export function describeConfig(c) {
       [c.unrecognised.some((u) => u.startsWith('DRY_RUN')) && 'dry run ON', c.unrecognised.some((u) => u.startsWith('PAUSED')) && 'PAUSED',
         c.unrecognised.some((u) => u.startsWith('NO_HISTORY_ACTION')) && 'NO_HISTORY_ACTION=manual'].filter(Boolean).join(' and ')] : []),
     `dry run ${c.dryRun ? 'ON (nothing is changed)' : 'off'}, paused ${c.paused ? 'yes' : 'no'}, other=${c.otherAction}, no-history=${c.noHistoryAction}, ` +
-      `keep file ${c.keepFile ? `on (replacements checked every ${c.replaceCheckMinutes} min, up to ${c.replaceWaitHours} h)` : 'off (every re-grab deletes first)'}, ` +
+      `keep file ${c.keepFile ? `on (replacements checked every ${c.replaceCheckMinutes} min, up to ${c.replaceWaitHours} h, ${c.replaceRetries} retries)` : 'off (every re-grab deletes first)'}, ` +
       `backfill ${c.backfillDays} days, webhook secret ${c.webhookSecret ? 'set' : 'NOT SET (webhook refuses everything)'}`,
     `limits: ${c.limitPerUser24h}/user/24h, ${c.limitTotal24h}/24h, ${c.limitPerTitle7d}/title/7d, ` +
       `${c.maxFilesPerIssue} files/issue, issues younger than ${c.maxIssueAgeMinutes} min, ${c.actionsPer10Min} actions/token/10 min`,

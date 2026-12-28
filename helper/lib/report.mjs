@@ -510,6 +510,7 @@ export function makeReports({ cfg, svc, state, plex, subs, now, log, isPaused })
     state.addPending({
       id, arr: scope === 'movie' ? 'radarr' : 'sonarr', movieId: plan.movieId || null, seriesId: plan.seriesId || null, season,
       episodeIds: plan.episodeIds || [], oldFileIds: files.map((f) => f.id), replacement: rel.title, quality: pick.quality, at: now(),
+      reason, scope, attempts: 1, tried: [rel.title],
     });
     // after the grab: "mark as failed" makes Sonarr/Radarr search again, and that search now sees
     // the replacement in the queue instead of grabbing a second copy
@@ -581,9 +582,15 @@ export function makeReports({ cfg, svc, state, plex, subs, now, log, isPaused })
     let total = 1;
     let replaced = 0;
     let newName = null;
+    let newQuality = null;
+    const qualityOf = (f) => (f && f.quality && f.quality.quality && f.quality.quality.name) || null;
     if (p.arr === 'radarr') {
       const m = await arr.get(`/movie/${p.movieId}`);
-      if (m && m.hasFile && m.movieFile && m.movieFile.id && !p.oldFileIds.includes(m.movieFile.id)) { replaced = 1; newName = basename(m.movieFile.relativePath); }
+      if (m && m.hasFile && m.movieFile && m.movieFile.id && !p.oldFileIds.includes(m.movieFile.id)) {
+        replaced = 1;
+        newName = basename(m.movieFile.relativePath);
+        newQuality = qualityOf(m.movieFile);
+      }
     } else {
       const mine = (await episodes(arr, p.seriesId, p.season)).filter((e) => p.episodeIds.includes(e.id));
       total = mine.length || p.episodeIds.length;
@@ -592,11 +599,14 @@ export function makeReports({ cfg, svc, state, plex, subs, now, log, isPaused })
       if (replaced && total === 1) {
         const f = (await arr.get('/episodefile', { seriesId: p.seriesId }) || []).find((x) => x.id === fresh[0].episodeFileId);
         newName = f ? basename(f.relativePath) : null;
+        newQuality = qualityOf(f);
       }
     }
     if (total && replaced === total) {
-      return finish('replaced', `Fixed automatically: ${total > 1 ? `all ${total} episodes now have the new copy` : `the file is now ${newName ? `\`${newName}\`` : 'the new copy'}`}` +
-        ` (from \`${p.replacement}\`, ${p.quality}). If it's still wrong, report it again.`, true);
+      // what arrived, not what was grabbed: Sonarr/Radarr may have fetched another copy themselves
+      // (a dead torrent removed by a queue cleaner, then their own search)
+      return finish('replaced', `Fixed automatically: ${total > 1 ? `all ${total} episodes now have a new copy` : `the file is now ${newName ? `\`${newName}\`` : 'a new copy'}`}` +
+        `${newQuality ? ` (${newQuality})` : ''}. If it's still wrong, report it again.`, true);
     }
     const partly = replaced ? ` ${replaced} of ${total} episodes were replaced.` : '';
     if (now() - p.at > cfg.replaceWaitHours * 3600000) {
@@ -621,8 +631,64 @@ export function makeReports({ cfg, svc, state, plex, subs, now, log, isPaused })
     // not in the queue and not replaced: give the queue a moment after the grab, then look twice
     if (now() - p.at < 10 * 60000) return null;
     if (!p.goneSeen) { state.updatePending(p.id, { goneSeen: true }); return null; }
-    return finish('replace_gone', `Not fixed automatically: the new copy \`${p.replacement}\` never arrived (the download was removed or failed).${partly} ` +
-      'Your current copy is still there. Left for a person.');
+    // try the next best copy (a dead torrent, a fake seeder count…), up to REPLACE_RETRIES times
+    const retry = replaced ? { why: 'some episodes were already replaced' } : await retryPending(p);
+    if (retry.grabbed) return 'replace_retry';
+    const tried = p.tried || [p.replacement];
+    log(`issue #${p.id}: no retry: ${retry.why}`);
+    return finish('replace_gone', `Not fixed automatically: ${tried.length > 1 ? `tried ${ticks(tried)}, and none of them arrived` : `the new copy \`${p.replacement}\` never arrived`}` +
+      ` (the download was removed or failed).${partly}${retry.noCopy ? ` No other copy to try: ${retry.noCopy}.` : ''} Your current copy is still there. Left for a person.`);
+  }
+
+  // The replacement never arrived: search again without the copies already tried and grab the next
+  // best. Everything is read again from Sonarr/Radarr (the old file must still be the file).
+  // Returns {grabbed: true} or {why, noCopy?}.
+  async function retryPending(p) {
+    const arr = svc[p.arr];
+    const tried = p.tried || [p.replacement];
+    if ((p.attempts || 1) > cfg.replaceRetries) return { why: `${p.attempts || 1} copies tried (REPLACE_RETRIES=${cfg.replaceRetries})` };
+    const rec = (state.data.reports || []).find((r) => r.issue === p.id);
+    const reason = p.reason || (rec && rec.reason);
+    if (!reason) return { why: 'the report\'s reason isn\'t known' };
+    let owner;
+    let files;
+    let scope;
+    let query;
+    if (p.arr === 'radarr') {
+      owner = await arr.get(`/movie/${p.movieId}`);
+      files = ((await arr.get('/moviefile', { movieId: p.movieId })) || []).filter((f) => p.oldFileIds.includes(f.id));
+      scope = 'movie';
+      query = { movieId: p.movieId };
+    } else {
+      owner = await arr.get(`/series/${p.seriesId}`);
+      files = ((await arr.get('/episodefile', { seriesId: p.seriesId })) || []).filter((f) => p.oldFileIds.includes(f.id));
+      scope = p.scope || (p.episodeIds.length === 1 ? 'episode' : 'season');
+      query = scope === 'episode' ? { episodeId: p.episodeIds[0] } : { seriesId: p.seriesId, seasonNumber: p.season };
+    }
+    if (!owner || files.length !== p.oldFileIds.length) return { why: 'the files changed meanwhile' };
+    const profile = await arr.get(`/qualityprofile/${owner.qualityProfileId}`);
+    if (!profile || !Array.isArray(profile.items)) return { why: 'the quality profile couldn\'t be read' };
+    const releases = await arr.get('/release', query, { timeout: cfg.releaseSearchSeconds * 1000 });
+    const pick = pickRelease({
+      reason, releases, profile, current: currentCopy(profile, files), scope,
+      exclude: [...tried, ...files.map((f) => f.sceneName || basename(f.originalFilePath || ''))].filter(Boolean),
+      language: (owner.originalLanguage && owner.originalLanguage.name) || null,
+    });
+    if (!pick.release) return { why: pick.why, noCopy: pick.why };
+    const rel = pick.release;
+    // before updatePending: p is the stored record itself
+    const before = p.replacement;
+    const attempt = p.attempts || 1;
+    await arr.post('/release', { guid: rel.guid, indexerId: rel.indexerId }, { timeout: cfg.releaseSearchSeconds * 1000 });
+    state.updatePending(p.id, {
+      attempts: attempt + 1, tried: [...tried, rel.title], replacement: rel.title, quality: pick.quality,
+      at: now(), stuckSeen: false, goneSeen: false, reason, scope,
+    });
+    const gb = Number(rel.size) > 0 ? `, ${(Number(rel.size) / 2 ** 30).toFixed(1)} GB` : '';
+    log(`issue #${p.id}: ${before} never arrived; retry ${attempt}: grabbed ${rel.title} (${pick.quality}, indexer ${rel.indexerId})`);
+    await comment(p.id, `\`${before}\` never arrived (the download was removed or failed), so now downloading \`${rel.title}\` (${pick.quality}${gb}) instead. ` +
+      'Your current copy stays until it finishes.', false);
+    return { grabbed: true };
   }
 
   // the import of `file` and the one grab that brought it, or a reason to stop
