@@ -102,7 +102,7 @@ test('hold-OK menu: opens at once with what is known, a late plugin\'s rows join
 // ---- The TV's details page ------------------------------------------------------------------------------
 
 function detailsEnv() {
-  const env = host(['js/screens/details.js']);
+  const env = host(['js/runtime.js', 'js/screens/details.js']);
   const { PL } = env;
   PL.plex = {
     get: () => new Promise(() => {}), // the page's own load never finishes: the test drives it

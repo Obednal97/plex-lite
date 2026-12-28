@@ -13,7 +13,7 @@ const down = () => Object.assign(new Error('offline'), { code: 'NETWORK' });
 
 // answer(path, n): the server's answer to the nth request for that kind of path (throws to fail)
 function env(answer) {
-  const e = domEnv(['js/plex.js', 'js/az.js', 'js/screens/common.js', 'js/screens/library.js', 'js/screens/details.js', 'js/person-data.js', 'js/screens/person.js']);
+  const e = domEnv(['js/plex.js', 'js/az.js', 'js/screens/common.js', 'js/screens/library.js', 'js/runtime.js', 'js/screens/details.js', 'js/person-data.js', 'js/screens/person.js']);
   const { PL } = e;
   PL.storage = { get: (k, d) => d, set() {} };
   PL.app = { push() {}, top() { return null; }, tabsFocused: false, tabs: { show() {} }, focusTabs() {}, backdrop: { set() {}, dim() {} },

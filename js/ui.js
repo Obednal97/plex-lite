@@ -177,8 +177,8 @@
     meta.style.width = geo.w + 'px';
     if (kind === 'wide' && cardOpts && cardOpts.episodeTitles && item.type === 'episode') {
       meta.appendChild(PL.el('div', 'card-title', item.title));
-      var bits = [PL.fmt.episode(item), PL.fmt.remaining(item) || PL.fmt.duration(item.duration)].filter(Boolean);
-      meta.appendChild(PL.el('div', 'card-sub', bits.join(' · ')));
+      var bits = [PL.fmt.episode(item), item.offRuntime || PL.fmt.remaining(item) || PL.fmt.duration(item.duration)].filter(Boolean);
+      meta.appendChild(PL.el('div', 'card-sub' + (item.offRuntime ? ' tone-warn' : ''), bits.join(' · ')));
     } else if (kind === 'wide') {
       meta.appendChild(PL.el('div', 'card-title', ui.itemTitle(item)));
       var sub = ui.itemSubtitle(item);

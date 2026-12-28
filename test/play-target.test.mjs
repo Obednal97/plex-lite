@@ -17,7 +17,7 @@ const EPS = {
 
 // A fake server: the show's metadata, its seasons and their episodes.
 function env(show, seasons) {
-  const e = domEnv(['js/plex.js', 'js/screens/common.js', 'js/screens/details.js', 'js/screens/surprise.js']);
+  const e = domEnv(['js/plex.js', 'js/screens/common.js', 'js/runtime.js', 'js/screens/details.js', 'js/screens/surprise.js']);
   const { PL } = e;
   PL.storage = { get: (k, d) => d, set() {} };
   PL.app = { push() {}, top() { return null; }, backdrop: { set() {}, dim() {} } };

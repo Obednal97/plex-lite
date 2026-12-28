@@ -399,7 +399,7 @@
     }
     if (this.visible) this.stack.focus(true);
     this.loadPluginActions(f);
-    this.loadPluginBadges(f);
+    this.loadBadges(f);
   };
 
   // Their work in every library (person page); crew use the director/writer filter.
@@ -427,12 +427,12 @@
     else apply(got);
   };
 
-  // Plugin badges (e.g. "Downloading 45%") join the meta line's keyline badges when they arrive.
-  DetailsScreen.prototype.loadPluginBadges = function (item) {
-    if (!PL.plugins || !PL.plugins.badges) return;
+  // Late badges join the meta line's keyline badges when they arrive: a file of the wrong length
+  // (js/runtime.js) and the plugins' (e.g. "Downloading 45%").
+  DetailsScreen.prototype.loadBadges = function (item) {
     var self = this;
     var head = this.head;
-    PL.plugins.badges(item).then(function (list) {
+    var add = function (list) {
       if (!self.alive || self.head !== head || !list || !list.length) return;
       var wrap = head.head.querySelector('.badges');
       if (!wrap) return;
@@ -441,7 +441,17 @@
       });
       // a badge that wraps the meta line makes the text block taller
       if (self.stack && self.stack.zones.indexOf(head) !== -1) self.stack.reflow(head);
-    }, function () {});
+    };
+    PL.markRuntimes([item]).then(function () { if (item.offRuntime) add([{ label: item.offRuntime, tone: 'warn' }]); });
+    if (PL.plugins && PL.plugins.badges) PL.plugins.badges(item).then(add, function () {});
+  };
+
+  // Episode cards whose file is the wrong length say so.
+  DetailsScreen.prototype.markEpisodes = function (shelf, episodes) {
+    var self = this;
+    PL.markRuntimes(episodes).then(function (off) {
+      if (self.alive && self.episodes === shelf) off.forEach(function (ep) { ui.Shelf.prototype.refreshItem.call(shelf, ep.ratingKey); });
+    });
   };
 
   DetailsScreen.prototype.makeEpisodeShelf = function (episodes, focusItem, title) {
@@ -461,6 +471,7 @@
       ui.Shelf.prototype.refreshItem.call(this, ratingKey);
       self.reload();
     };
+    this.markEpisodes(shelf, episodes);
     return shelf;
   };
 
@@ -476,6 +487,7 @@
       self.episodes.replaceItems(eps, eps.length);
       self.episodes.index = Math.max(0, indexOfKey(eps, self.onDeck));
       self.episodes.render();
+      self.markEpisodes(self.episodes, eps);
     }, function (err) {
       PL.toast(PL.errorMessage(err));
       if (!self.alive || self.seasonIndex !== i) return;

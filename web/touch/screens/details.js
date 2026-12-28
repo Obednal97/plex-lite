@@ -182,8 +182,8 @@
 
   // An episode row's title: "1. Pilot" (no number when Plex has none)
   const episodeTitle = (ep) => (ep.index != null ? ep.index + '. ' : '') + (ep.title || '');
-  // ... and its second line: "11m left" while in progress, else its length
-  const episodeSub = (ep) => (ep.viewOffset > 0 && ep.duration ? duration(ep.duration - ep.viewOffset) + ' left' : duration(ep.duration));
+  // ... and its second line: "11m left" while in progress, else its length (js/runtime.js: a wrong one)
+  const episodeSub = (ep) => ep.offRuntime || (ep.viewOffset > 0 && ep.duration ? duration(ep.duration - ep.viewOffset) + ' left' : duration(ep.duration));
 
   PL.touchDetailsLogic = {
     playButton, nextInSeason, seasonIndex, trailer, watchedChoices, actions, hasTracks, people, personFilter,
@@ -460,7 +460,7 @@
       const text = h('span.t-ep-text');
       text.appendChild(h('span.t-ep-title', { text: D.episodeTitle(ep) }));
       const sub = D.episodeSub(ep);
-      if (sub) text.appendChild(h('span.t-ep-sub', { text: sub }));
+      if (sub) text.appendChild(h('span.t-ep-sub' + (ep.offRuntime ? '.t-tone-warn' : ''), { text: sub }));
       row.appendChild(text);
       const playBtn = ui.button({ kind: 'round', icon: 'play', label: (ep.viewOffset > 0 ? 'Resume ' : 'Play ') + D.episodeTitle(ep), action: () => play(ep, ep.viewOffset || 0) });
       playBtn.classList.add('t-ep-play');
@@ -489,7 +489,9 @@
       headRow.appendChild(h('span.t-det-epcount', { text: eps.length ? eps.length + (eps.length === 1 ? ' episode' : ' episodes') : '' }));
       sec.appendChild(headRow);
       const list = h('div.t-ep-list');
-      eps.forEach((ep) => list.appendChild(episodeRow(ep)));
+      const rows = eps.map(episodeRow);
+      rows.forEach((n) => list.appendChild(n));
+      PL.markRuntimes(eps).then((off) => off.forEach((ep) => rows[eps.indexOf(ep)].replaceWith(episodeRow(ep))));
       if (!eps.length) list.appendChild(ui.empty('No episodes in this season'));
       sec.appendChild(list);
       return sec;
@@ -625,16 +627,18 @@
       lists.querySelectorAll('[data-key]').forEach((s) => { if (s.row && rowsX[s.dataset.key]) s.row.scrollLeft = rowsX[s.dataset.key]; });
       st.summary = sumBox;
       requestAnimationFrame(() => { if (sumBox) sumBox.measure(); });
-      pluginBadges(f);
+      lateBadges(f);
     }
 
-    function pluginBadges(f) {
-      if (!PL.plugins || !PL.plugins.badges) return;
+    // a file of the wrong length, and the plugins'
+    function lateBadges(f) {
       const wrap = st.badges;
-      PL.plugins.badges(f).then((list) => {
+      const add = (list) => {
         if (!st.alive || st.badges !== wrap || !list) return;
         list.forEach((b) => wrap.appendChild(h('span.t-badge.t-badge-plugin' + (b.tone ? '.t-tone-' + b.tone : ''), { text: b.label })));
-      }, () => {});
+      };
+      PL.markRuntimes([f]).then(() => { if (f.offRuntime) add([{ label: f.offRuntime, tone: 'warn' }]); });
+      if (PL.plugins && PL.plugins.badges) PL.plugins.badges(f).then(add, () => {});
     }
 
     // what the plugins know at once with the page, a slower plugin's when it answers

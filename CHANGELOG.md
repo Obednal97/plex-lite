@@ -20,6 +20,10 @@ releases are fixes only.
   side panel over the picture, which plays on: who they are, the character they play here, and their
   films and shows. The panel fades to clear so the show stays visible. Opening one of the titles asks
   before it stops what you're watching.
+- **Wrong-length files stand out.** A film or episode whose file is more than a quarter (and at
+  least 5 minutes) longer or shorter than its runtime in Plex's online catalogue gets an amber
+  "File 24m, expected 45m" on its page and in its season's episode list. Files that hold two
+  episodes are left alone.
 - **Web: stream quality.** The web player (laptop and phone) has a Quality button: Auto, Original,
   1080p 8 Mbps, 720p 4 Mbps, 480p 2 Mbps or Low 1 Mbps, kept separately for home and away. On Auto a
   stream that keeps stalling (twice in a minute, or 8 seconds at once) restarts a step lower where it

@@ -13,7 +13,7 @@ const TAG = { id: 5, tagKey: 'abc', name: 'A. Person' };
 // lib: what the actor filter finds; owned: what a lookup by guid finds; credits/about: Plex's online
 // answers (null: unreachable); roles: ratingKey -> the character on the title itself
 function env({ lib = [], owned = [], credits = null, about = null, roles = {}, profile = null, fail = null }) {
-  const e = domEnv(['js/plex.js', 'js/person-data.js', 'js/screens/common.js', 'js/screens/details.js', 'js/screens/person.js']);
+  const e = domEnv(['js/plex.js', 'js/person-data.js', 'js/screens/common.js', 'js/runtime.js', 'js/screens/details.js', 'js/screens/person.js']);
   const { PL } = e;
   PL.storage = { get: (k, d) => (k === 'profile' ? profile : d), set() {} };
   PL.app = { pushed: [], push(s) { this.pushed.push(s); }, pop() { this.popped = true; }, top() { return null; }, backdrop: { set() {} }, sections: [{ key: '1', type: 'movie', title: 'Movies' }] };
