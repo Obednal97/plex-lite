@@ -65,7 +65,7 @@
         // (a quiet reload that failed keeps what is on screen)
         if (!alive || g !== gen || (quiet && results.some((r) => r.err))) return null;
         if (!quiet && results.some((r) => r.items.length)) render(results, []);
-        return data.career(results).then((work) => { if (alive && g === gen) render(work.results, work.missing); });
+        return data.career(results).then((work) => { if (alive && g === gen && !(quiet && work.failed)) render(work.results, work.missing); });
       });
     }
 

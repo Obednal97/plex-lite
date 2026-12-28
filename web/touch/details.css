@@ -161,6 +161,7 @@ html.t-short .t-ep { grid-template-columns: 160px minmax(0, 1fr) 44px; }
 .t-person-sum { position: relative; margin-top: 6px; min-height: 19px; font-size: 14px; font-weight: 500; color: var(--t-text-2); }
 .t-person-facts { position: relative; margin-top: 4px; font-size: 14px; line-height: 19px; color: var(--t-text-2); }
 .t-person-bio { margin: 14px var(--t-gr) 0 var(--t-g); }
+.t-person-bio .t-det-sumtext { white-space: pre-line; }
 .t-person-grid .t-card-role { color: var(--t-text); }
 .t-person-sec { margin-top: 26px; }
 .t-person-sec .t-shelf-head { margin-bottom: 12px; }

@@ -108,7 +108,8 @@
       },
 
       // titles() with each character (item.role) and the credited titles it missed, and `missing`:
-      // the credits that are in none of the libraries.
+      // the credits that are in none of the libraries. failed: a library lookup didn't answer, so rows
+      // from an earlier read are better than these.
       career: function (results) {
         // copies: a card is redrawn when its item's character differs from the one it was drawn with
         results = results.map(function (r) {
@@ -128,7 +129,7 @@
                 originallyAvailableAt: m.originallyAvailableAt, role: all[g].role };
             }).sort(newestFirst) : [] };
           });
-        }).catch(function () { return { results: results, missing: [] }; }).then(function (work) {
+        }).catch(function () { return { results: results, missing: [], failed: !!credits }; }).then(function (work) {
           work.results.forEach(function (r) {
             r.items.forEach(function (i) { if (credits && credits[i.guid]) i.role = credits[i.guid].role; });
           });

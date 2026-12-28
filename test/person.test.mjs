@@ -145,3 +145,37 @@ test('person page: rows that arrive late keep the focus where it was moved to', 
   assert.equal(screen.el.querySelectorAll('.shelf').length, 2);
   assert.match(screen.el.querySelector('.card.focused').textContent, /Film 2/);
 });
+
+test('person page: a lookup that fails on coming back keeps the rows on screen', async () => {
+  let down = false;
+  const PL = env({ lib: [film(1, '2000-01-01')], credits: [{ type: 'actor', Credit: [credit(7, 'Zed')] }], fail: (p, q) => down && q.guid });
+  const w = PL.person(TAG, 'actor');
+  await w.career(await w.titles());
+  down = true;
+  assert.equal((await w.career(await w.titles())).failed, true);
+  down = false;
+  const screen = PL.screens.person(TAG);
+  screen.show();
+  await wait(10);
+  down = true;
+  const now = Date.now;
+  Date.now = () => now() + 20000;
+  try { screen.hide(); screen.show(); } finally { Date.now = now; }
+  await wait(10);
+  assert.deepEqual(J(screen.el.querySelectorAll('.shelf-title').map((n) => n.textContent)), ['Movies', 'Not in your library']);
+});
+
+test('person page: with no titles at all, OK still opens the biography', async () => {
+  for (const late of [false, true]) {
+    const PL = env({ about: { summary: 'Long life.' } });
+    const real = PL.plex.discover;
+    if (late) PL.plex.discover = (p) => (/credits/.test(p) ? real(p) : wait(15).then(() => real(p)));
+    const screen = PL.screens.person(TAG);
+    screen.show();
+    await wait(30);
+    assert.match(screen.el.querySelector('.grid-empty').textContent, /Nothing with/);
+    assert.ok(screen.el.querySelector('.person-bio').classList.contains('focused'), 'late: ' + late);
+    screen.key(PL.KEY.ENTER);
+    assert.equal(PL.app.pushed.length, 1);
+  }
+});

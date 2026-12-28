@@ -68,7 +68,15 @@
       head.skip = false;
       bio.appendChild(PL.el('div', 'person-bio-text', a.summary));
       bio.style.display = '';
+      if (stack.zones.length === 1) focusBare();
     });
+
+    // No titles: the focus is on Try again, else on the biography when there is one.
+    function bioOnly() { return stack.zones.length === 1 && !head.skip && !status.row; }
+    function focusBare() {
+      stack.setZones([head], 0);
+      if (visible && bioOnly()) stack.focus(true);
+    }
 
     var loadedAt = 0;
     var shelves = {}; // section key (or 'missing') -> its shelf
@@ -80,7 +88,9 @@
       data.titles().then(function (results) {
         if (again && results.some(function (r) { return r.err; })) return; // a failed re-read keeps the page
         if (!again && results.some(function (r) { return r.items.length; })) render(results, []);
-        return data.career(results).then(function (work) { render(work.results, work.missing); });
+        return data.career(results).then(function (work) {
+          if (!(again && work.failed)) render(work.results, work.missing);
+        });
       });
     }
 
@@ -99,7 +109,7 @@
         // a library that didn't answer may hold their work: that is an error, not "nothing"
         if (failed) status.error(failed.err, load);
         else status.set('Nothing with ' + (person.name || 'this person') + ' in your libraries');
-        stack.setZones([head], 0);
+        focusBare();
         return;
       }
       if (!found.length) summary.textContent = 'Nothing in your libraries';
@@ -142,14 +152,14 @@
       show: function () {
         visible = true;
         if (loadedAt && Date.now() - loadedAt > 15000) load(true);
-        if (stack.zones.length > 1) stack.focus(true);
+        if (stack.zones.length > 1 || bioOnly()) stack.focus(true);
         else status.setFocused(true);
         var z = stack.current();
         ambient(z && z.current && z.current());
       },
       hide: function () { visible = false; ambient.cancel(); stack.focus(false); status.setFocused(false); shadow.hide(); },
       destroy: function () { alive = false; ambient.cancel(); },
-      key: function (code) { return stack.zones.length > 1 ? stack.key(code) : status.key(code); },
+      key: function (code) { return stack.zones.length > 1 || bioOnly() ? stack.key(code) : status.key(code); },
     };
   };
 })();
