@@ -1283,7 +1283,7 @@
     if (openId) this.focusTab(this.tabIndex);
   };
 
-  // ---- The Cast tab: the movie's roles, or an episode's guests then the show's cast -------------
+  // ---- The Cast tab: main characters first (L.castList); OK opens the person's panel ---------------
 
   // The show's metadata (for its cast), fetched once per show per session.
   function showMeta(grandparentKey) {
@@ -1333,7 +1333,7 @@
     tab.first = 0;
     // cards are made when they first come near the view (a show can list dozens of people)
     tab.cards = people.map(function (p, i) {
-      var c = { node: null, run: function () {} }; // OK does nothing for now: no leaving mid-playback
+      var c = { node: null, run: function () { self.openPerson(p); } };
       c.build = function () {
         // the details page's round people card, built lean for the player (no stacking contexts or
         // per-part transitions: those doubled the cost of a focus move on the TV)
@@ -1359,12 +1359,28 @@
           self.setZone('cards');
           self.paintCards(tab);
         });
+        n.addEventListener('click', function (e) { e.stopPropagation(); tab.index = i; c.run(); });
         track.appendChild(n);
       };
       return c;
     });
     tab.pane.appendChild(track);
     this.paintCards(tab);
+  };
+
+  // Their panel over the picture, which plays on; closing it goes back to them in the Cast tab.
+  Player.prototype.openPerson = function (p) {
+    var self = this;
+    if (p.id == null) return; // no such person on the server
+    this.hideOsd();
+    PL.app.push(PL.screens.personPanel(p, this, function () {
+      if (self.state !== 'playing' && self.state !== 'paused') return;
+      var i = self.tabs.map(function (t) { return t.id; }).indexOf('cast');
+      if (i < 0) return;
+      self.showOsd('bar');
+      self.focusTab(i);
+      if (self.hasCards()) self.act('zone-cards');
+    }));
   };
 
   // Focus a tab: its row slides in under it (built the first time).

@@ -1226,7 +1226,7 @@
   TP.fillCastT = function (tab) {
     const r = h('div.tp-row.tp-cast');
     this.castFor(this.full).forEach((p) => {
-      const n = h('div.tp-person');
+      const n = h('button.tp-person', { type: 'button', on: { click: (e) => { e.stopPropagation(); this.openPerson(p); } } });
       const photo = h('span.tp-person-photo');
       photo.appendChild(h('span.tp-person-initials', { text: U.initialsOf(p.name) }));
       if (p.thumb) {
@@ -1241,6 +1241,51 @@
       r.appendChild(n);
     });
     tab.pane.appendChild(r);
+  };
+
+  // Who they are and their titles, while the video plays on: a see-through panel at the side, or in
+  // portrait a sheet under the picture. As the TV's (js/screens/person-panel.js).
+  TP.openPerson = function (p) {
+    if (p.id == null) return;
+    const pane = this.t.land && this.t.paneOpen;
+    const data = PL.person(p, 'actor');
+    const facts = h('div.t-person-facts');
+    const body = h('div', null, T.ui.spinner());
+    if (pane) this.hideChrome();
+    this.hider.cancel();
+    const entry = T.sheet({ title: p.name, sub: p.role, cls: 'tp-who', content: h('div.tp-who-body', null, [facts, body]),
+      onClose: () => setTimeout(() => {
+        if (this.state === 'stopped') return;
+        if (pane) { this.showChrome(); this.openPane(true); }
+        this.pokeHide();
+      }) });
+    entry.host.style.setProperty('--tp-pic', Math.round(this.el.querySelector('.tp-frame').getBoundingClientRect().bottom) + 'px');
+    data.about().then((a) => {
+      if (!a || entry.closing) return;
+      facts.textContent = a.facts;
+      if (!a.summary) return;
+      const bio = T.ui.synopsis(a.summary);
+      facts.after(bio);
+      bio.measure();
+    });
+    const open = (item) => T.sheet({ title: 'Stop watching?', cls: 'tp-sheet', rows: [
+      { label: 'Open ' + item.title, icon: 'info', action: () => { this.exit(); T.open(item); } },
+      { label: 'Keep watching', icon: 'play' },
+    ] });
+    const tell = (item) => T.toast(item.title + ' isn\'t in your library');
+    const section = (title, items, onSelect) => (items.length ? [h('div.t-sheet-heading', { text: title }),
+      h('div.t-grid', null, items.map((it) => T.ui.poster(it, { caption: true, onSelect, onHold: onSelect })))] : []);
+    const render = (work) => {
+      if (entry.closing) return;
+      const mine = work.results.flatMap((r) => r.items).sort(PL.person.newestFirst);
+      const err = work.results.find((r) => r.err);
+      const all = section('In your library', mine, open).concat(section('Not in your library', work.missing, tell));
+      body.replaceChildren(...(all.length ? all : [T.ui.empty(err ? PL.errorMessage(err.err) : 'Nothing in your libraries')]));
+    };
+    data.titles().then((results) => {
+      if (results.some((r) => r.items.length)) render({ results, missing: [] });
+      return data.career(results).then(render);
+    });
   };
 
   TP.fillInfoT = function (tab) {

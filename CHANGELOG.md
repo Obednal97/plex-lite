@@ -16,6 +16,10 @@ releases are fixes only.
   shows they only guest-starred in are listed too, and a last row has the rest of their career that
   isn't in your library (for the owner's profile only, as Plex hides titles from the others without
   saying so).
+- **Who is that? while you watch.** OK (or a click or tap) on someone in the player's Cast tab opens a
+  side panel over the picture, which plays on: who they are, the character they play here, and their
+  films and shows. The panel fades to clear so the show stays visible. Opening one of the titles asks
+  before it stops what you're watching.
 - **Web: stream quality.** The web player (laptop and phone) has a Quality button: Auto, Original,
   1080p 8 Mbps, 720p 4 Mbps, 480p 2 Mbps or Low 1 Mbps, kept separately for home and away. On Auto a
   stream that keeps stalling (twice in a minute, or 8 seconds at once) restarts a step lower where it

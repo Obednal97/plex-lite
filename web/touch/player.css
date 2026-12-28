@@ -353,3 +353,21 @@ html.t-tablet .t-root .tp .tp-info-summary { font-size: 15px; }
   .t-root .tp, .t-root .tp .tp-chrome, .t-root .tp .tp-ripple, .t-root .tp .tp-endcard { transition: none; }
   .t-root .tp .tp-ring { display: none; }
 }
+
+/* a cast member's panel: under the picture in portrait, at the side in landscape and on a tablet, where
+   the picture shows through its left */
+.tp-who .t-scrim { background: none; }
+.tp-who .t-sheet { max-height: calc(100vh - var(--tp-pic)); max-height: calc(100dvh - var(--tp-pic)); }
+.tp-who .t-person-facts, .tp-who .t-det-sum { margin: 0 var(--t-gr) 12px var(--t-g); }
+.tp-who .t-grid { padding-bottom: 12px; }
+@media (orientation: landscape) {
+  .tp-who .t-sheet {
+    left: auto; right: 0; top: 0; bottom: 0; width: 62%; max-width: 640px; max-height: none; border-radius: 0; box-shadow: none;
+    padding: var(--t-safe-t) var(--t-safe-r) 0 22%; box-sizing: border-box; opacity: 1; --t-g: 0px; --t-gr: 16px;
+    background: linear-gradient(90deg, rgba(5, 5, 8, 0) 0%, rgba(5, 5, 8, 0.66) 34%, rgba(5, 5, 8, 0.90) 100%);
+    transform: translate3d(100%, 0, 0);
+  }
+  .tp-who.t-in .t-sheet, .t-tablet .tp-who.t-in .t-sheet { transform: none; }
+  .t-tablet .tp-who .t-sheet { left: auto; top: 0; bottom: 0; width: 62%; max-height: none; transform: translate3d(100%, 0, 0); padding: var(--t-safe-t) 0 0 14%; border-radius: 0; }
+  .tp-who .t-sheet-grab span { display: none; }
+}

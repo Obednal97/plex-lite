@@ -359,6 +359,38 @@ describe('touch screens in a browser (phone)', { skip: !RUN && 'set PLEXLITE_BRO
     await page.done();
   });
 
+  test('a tap on a cast member opens their panel while the video plays; it leaves the picture clear', async () => {
+    const page = await phone();
+    await page.evaluate(() => PL.plex.get('/library/sections/1/all')
+      .then((mc) => PL.touch.play(mc.Metadata.find((m) => m.title === 'Charade'), { offset: 0 })));
+    await page.waitForFunction(() => PL.app.top().tabs && PL.app.top().tabs.some((t) => t.id === 'cast') && PL.app.top().video.currentTime > 0.2, null, { timeout: 60000 });
+    const open = async () => {
+      await page.evaluate(() => { const p = PL.app.top(); p.showChrome(); p.pickTab(p.tabs.findIndex((t) => t.id === 'cast')); });
+      await page.locator('.tp-person', { hasText: 'Cary Grant' }).tap();
+      await page.locator('.tp-who .t-sheet-heading', { hasText: 'Not in your library' }).waitFor();
+      await page.waitForTimeout(400);
+      return page.evaluate(() => {
+        const s = document.querySelector('.tp-who .t-sheet').getBoundingClientRect();
+        const f = document.querySelector('.tp-frame').getBoundingClientRect();
+        return { top: s.top, left: s.left, right: s.right, picture: f.bottom, facts: document.querySelector('.tp-who .t-person-facts').textContent, playing: !PL.app.top().video.paused };
+      });
+    };
+    const tall = await open();
+    assert.ok(tall.top >= tall.picture - 1, 'under the picture');
+    assert.match(tall.facts, /Born 18 January 1904/);
+    assert.equal(tall.playing, true);
+    await page.evaluate(() => PL.app.top().back());
+    await page.locator('.tp-who').waitFor({ state: 'detached' });
+
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.waitForFunction(() => PL.app.top().t.land);
+    const wide = await open();
+    assert.ok(wide.top === 0 && wide.left > 200 && wide.right === 844, 'at the side');
+    await page.evaluate(() => PL.app.top().back());
+    await page.waitForFunction(() => PL.app.top().t.paneOpen && PL.app.top().t.up);
+    await page.done();
+  });
+
   test('Settings has no Surprise Me countdown row on the phone layer (#88)', async () => {
     const page = await phone();
     await page.evaluate(() => PL.touch.openSettings());

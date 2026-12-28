@@ -139,6 +139,8 @@
     };
   };
 
+  PL.person.newestFirst = newestFirst;
+
   // "Acting · Born 15 April 1990 (age 36) in Paris, France"
   PL.person.facts = function (m) {
     var born = day(m.bornAt);

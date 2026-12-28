@@ -190,19 +190,27 @@ const role = (id, tag, r, thumb) => ({ id, tag, role: r, thumb });
 test('cast: a movie lists its roles, one per person, no nameless entries', () => {
   const movie = { type: 'movie', Role: [role(1, 'Ann Lee', 'Mia', '/p/1'), role(2, 'Bo Dahl', 'Kurt'), role(1, 'Ann Lee', 'Mia (voice)'), role(3, '', 'X')] };
   assert.deepEqual(plain(L.castList(movie)), [
-    { id: 1, name: 'Ann Lee', role: 'Mia', thumb: '/p/1', guest: false },
-    { id: 2, name: 'Bo Dahl', role: 'Kurt', thumb: null, guest: false },
+    { id: 1, name: 'Ann Lee', role: 'Mia', thumb: '/p/1', tagKey: null, guest: false },
+    { id: 2, name: 'Bo Dahl', role: 'Kurt', thumb: null, tagKey: null, guest: false },
   ]);
   assert.deepEqual(plain(L.castList({ type: 'movie' })), []);
 });
 
-test('cast: episode guests first, then the show cast in billing order, de-duplicated', () => {
+test('cast: the episode\'s own cast in its billing order (leads, then guests), then the rest of the show', () => {
+  const show = { Role: Array.from({ length: 14 }, (_, i) => role(i + 1, 'S' + (i + 1), 'R' + (i + 1))) };
+  // as Plex lists it: this episode's leads (in their own order), a minor regular, the guests
+  const ep = { type: 'episode', Role: [role(2, 'S2', 'R2'), role(1, 'S1', 'R1'), role(12, 'S12', 'R12'), role(90, 'Guest', 'Officer')] };
+  const list = plain(L.castList(ep, show));
+  assert.deepEqual(list.slice(0, 6).map((p) => [p.name, p.guest]), [['S2', false], ['S1', false], ['S12', true], ['Guest', true], ['S3', false], ['S4', false]]);
+  assert.equal(list.length, 15);
+});
+test('cast: an episode that lists only guests still starts with the show\'s leads', () => {
   const show = { Role: [role(1, 'Lead One', 'Ray'), role(2, 'Lead Two', ''), role(3, 'Third', 'Sam')] };
-  const ep = { type: 'episode', Role: [role(9, 'Guest Nine', 'Officer'), role(2, 'Lead Two', 'Dot'), role(8, 'Guest Eight', 'Nurse')] };
+  const ep = { type: 'episode', Role: [role(9, 'Guest Nine', 'Officer'), role(8, 'Guest Eight', 'Nurse')] };
   const list = plain(L.castList(ep, show));
   assert.deepEqual(list.map((p) => [p.name, p.role, p.guest]), [
+    ['Lead One', 'Ray', false], ['Lead Two', '', false], ['Third', 'Sam', false],
     ['Guest Nine', 'Officer', true], ['Guest Eight', 'Nurse', true],
-    ['Lead One', 'Ray', false], ['Lead Two', 'Dot', false], ['Third', 'Sam', false],
   ]);
 });
 
@@ -215,8 +223,8 @@ test('cast: leads Plex copies onto the episode are not guests; unknown show cast
   // billed far down the show's long cumulative list still counts as a guest here
   const long = { Role: Array.from({ length: 30 }, (_, i) => role(100 + i, 'P' + i, 'R' + i)) };
   const guest = plain(L.castList({ type: 'episode', Role: [role(125, 'P25', 'R25')] }, long));
-  assert.equal(guest[0].name, 'P25');
-  assert.equal(guest[0].guest, true);
+  assert.equal(guest[10].name, 'P25', 'after the ten leads');
+  assert.equal(guest[10].guest, true);
   assert.equal(guest.filter((p) => p.name === 'P25').length, 1);
 });
 

@@ -212,38 +212,28 @@
     return r.id != null ? 'id' + r.id : 'name:' + String(r.tag || r.name || '').trim().toLowerCase();
   }
 
-  // The Cast tab's people, as [{id, name, role, thumb, guest}]. A movie: its Role list. An episode:
-  // its own Roles that aren't among the show's top-billed cast first, marked guest, then the show's
-  // cast in billing order. Plex often gives an episode the show's leads as its Roles, so a role
-  // counts as a guest only when the show's cast is known and the person isn't billed near the top.
-  // One entry per person; at most MAX_CAST.
+  // The Cast tab's people, as [{id, tagKey, name, role, thumb, guest}], main characters first. A movie:
+  // its Role list (Plex keeps billing order). An episode: its own Roles in their order (the leads in
+  // it, then the guests), then the rest of the show's cast; an episode that lists only guests starts
+  // with the show's top-billed cast. A role counts as a guest when the show's cast is known and the
+  // person isn't among its top-billed. One entry per person; at most MAX_CAST.
   L.castList = function (item, show) {
     var out = [];
     var seen = {};
-    var add = function (r, guest) {
+    var own = (item && item.Role) || [];
+    var showRoles = (item && item.type === 'episode' && show && show.Role) || [];
+    var top = showRoles.slice(0, MAIN_BILLED);
+    var main = {};
+    top.forEach(function (r) { main[personKey(r)] = true; });
+    var isMain = function (r) { return !!main[personKey(r)]; };
+    (own.some(isMain) ? own : top.concat(own)).concat(showRoles).forEach(function (r) {
       var name = String(r.tag || r.name || '').trim();
       var k = personKey(r);
       if (!name || seen[k]) return;
       seen[k] = true;
-      out.push({ id: r.id != null ? r.id : null, name: name, role: r.role || '', thumb: r.thumb || null, guest: !!guest });
-    };
-    var own = (item && item.Role) || [];
-    if (item && item.type === 'episode') {
-      var showRoles = (show && show.Role) || [];
-      var main = {};
-      showRoles.slice(0, MAIN_BILLED).forEach(function (r) { main[personKey(r)] = true; });
-      var inShow = {};
-      showRoles.forEach(function (r) { inShow[personKey(r)] = r; });
-      own.forEach(function (r) { if (showRoles.length && !main[personKey(r)]) add(r, true); });
-      // the show's cast, keeping the episode's character name when the show lacks one
-      showRoles.forEach(function (r) {
-        var mine = own.filter(function (o) { return personKey(o) === personKey(r); })[0];
-        add(mine && !r.role ? { id: r.id, tag: r.tag, role: mine.role, thumb: r.thumb || mine.thumb } : r, false);
-      });
-      own.forEach(function (r) { add(r, false); }); // no show cast known
-    } else {
-      own.forEach(function (r) { add(r, false); });
-    }
+      out.push({ id: r.id != null ? r.id : null, name: name, role: r.role || '', thumb: r.thumb || null, tagKey: r.tagKey || null,
+        guest: showRoles.length > 0 && own.indexOf(r) >= 0 && !isMain(r) });
+    });
     return out.slice(0, MAX_CAST);
   };
 

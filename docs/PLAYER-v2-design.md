@@ -80,10 +80,12 @@ which swaps the list for Small / Medium / Large (stored like other settings). Au
 - Cast (the achievable cousin of Apple TV's InSight / Prime X-Ray; Plex has no per-scene data): the details
   page's round people cards at 160 px, 200 px apart (eight in view, made only as they come near it): photo or
   monogram, name, character, and "Guest star" in `--resume` for guests; focus = lit edge and the people scale.
-  A movie lists its Roles. An episode lists its own Roles first, then the show's cast in billing order (the show's
+  A movie lists its Roles, in billing order. An episode lists its own Roles in their order (the leads in it, then its
+  guests), then the rest of the show's cast; one that lists only guests starts with the show's top ten (the show's
   metadata is fetched once per show per session, after playback starts), one entry per person, at most 40. Plex
   often copies a show's leads onto each episode, so an episode role counts as a guest only when the show's cast is
-  known and the person isn't in its top ten. OK on a person does nothing for now (no leaving mid-playback);
+  known and the person isn't in its top ten. OK on a person opens a side panel over the picture, which plays on: who they
+  are and their titles, on a see-through gradient (js/screens/person-panel.js); opening a title asks before it stops playback;
   Back / Up work as in the other tabs. Built lean for the TV: the cards are placed with `left` (no layer each),
   the circle is the only thing that scales and isn't an overflow clip, and the rows of the other tabs are made
   while the remote is idle with the tabs up, so switching to one only shows it.
