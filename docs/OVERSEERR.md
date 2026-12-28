@@ -133,8 +133,10 @@ plexlite: reason=audio-language; scope=episode; season=1; episode=6; plex=<ratin
 ```
 
 What happens next is up to the server: Overseerr sends its usual "issue reported" notifications, and the
-[home server helper](HELPER.md) can act on its webhook: blocklist the release, delete the file, search
-again and resolve the issue (or ask Bazarr for missing subtitles), with dry run and safety limits.
+[home server helper](HELPER.md) can act on its webhook, with dry run and safety limits. For poor quality,
+wrong language, out of sync and burned-in subtitles it keeps the file until a replacement has imported;
+for a wrong film or episode, or a corrupt file, it blocklists the release, deletes the file and searches
+again. Missing subtitles go to Bazarr.
 
 ## Downloading
 
