@@ -1373,7 +1373,9 @@
     var self = this;
     if (p.id == null) return; // no such person on the server
     this.hideOsd();
+    this.personOpen = true;
     PL.app.push(PL.screens.personPanel(p, this, function () {
+      self.personOpen = false;
       if (self.state !== 'playing' && self.state !== 'paused') return;
       var i = self.tabs.map(function (t) { return t.id; }).indexOf('cast');
       if (i < 0) return;
@@ -2776,8 +2778,9 @@
     var held = null;
     var tick = function () {
       // it counts while the card is in sight over a running video (or the video has ended): paused,
-      // scrubbing, loading, or under a menu or tab (CSS hides it there) it waits
-      var hold = self.state !== 'ended' && (self.state !== 'playing' || !!self.scrubState ||
+      // scrubbing, loading, or under a menu or tab (CSS hides it there) it waits; also under a
+      // cast member's panel
+      var hold = self.personOpen || self.state !== 'ended' && (self.state !== 'playing' || !!self.scrubState ||
         self.el.classList.contains('menu-open') || self.el.classList.contains('tab-open'));
       if (hold && held) { // still waiting: nothing to repaint
         self.upnextTimer = setTimeout(tick, 250);

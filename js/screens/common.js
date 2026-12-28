@@ -272,14 +272,14 @@
         paint();
       },
       show: function () { requestAnimationFrame(function () { sheet.classList.remove('sheet-enter'); }); },
-      key: function (code) {
+      key: function (code, e) {
         if (code === K.UP || code === K.DOWN) {
           index = PL.clamp(index + (code === K.DOWN ? 1 : -1), 0, rows.length - 1);
           paint();
           return true;
         }
         if (code === K.ENTER) {
-          choose();
+          if (!(e && e.repeat)) choose(); // (the OK that opened the sheet may still be held)
           return true;
         }
         if (PL.isBack(code)) {

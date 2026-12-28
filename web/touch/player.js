@@ -1253,8 +1253,10 @@
     const body = h('div', null, T.ui.spinner());
     if (pane) this.hideChrome();
     this.hider.cancel();
+    this.personOpen = true;
     const entry = T.sheet({ title: p.name, sub: p.role, cls: 'tp-who', content: h('div.tp-who-body', null, [facts, body]),
       onClose: () => setTimeout(() => {
+        this.personOpen = false;
         if (this.state === 'stopped') return;
         if (pane) { this.showChrome(); this.openPane(true); }
         this.pokeHide();

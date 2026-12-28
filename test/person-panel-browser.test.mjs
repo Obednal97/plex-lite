@@ -70,6 +70,12 @@ test('browser: OK on a cast member opens their panel over the playing video; Bac
     await press('ArrowUp');
     assert.equal(await page.locator('.person-bio.focused').count(), 1);
 
+    // Up Next arriving behind the panel waits for it
+    await page.evaluate(() => player.showUpNext({ type: 'movie', ratingKey: '1', title: 'Next', duration: 60000 }));
+    await page.waitForTimeout(2300);
+    assert.equal(await page.evaluate(() => player.ecCount.textContent), 'in 10');
+    await page.evaluate(() => player.hideUpNext());
+
     // Back: the same person in the Cast tab
     await press('Escape');
     assert.deepEqual(await page.evaluate(() => [PL.app.top() === player, player.zone, player.tabs[player.tabIndex].index, !!document.querySelector('.person-panel')]), [true, 'cards', at, false]);
@@ -78,6 +84,8 @@ test('browser: OK on a cast member opens their panel over the playing video; Bac
     await press('Enter');
     await page.locator('.pp-row').first().waitFor();
     await press('Enter');
+    await page.evaluate(() => PL.app.top().key(PL.KEY.ENTER, { repeat: true })); // OK still held from opening it
+    assert.equal(await page.locator('.sheet-row').count(), 2, 'a held OK doesn\'t answer');
     await press('ArrowDown', 'Enter'); // Keep watching
     assert.equal(await page.locator('.sheet-row').count(), 0);
     assert.equal(await page.evaluate(() => player.state), 'playing');
