@@ -77,7 +77,7 @@
       var bare = {};
       results.forEach(function (r) { r.items.forEach(function (i) { if (!i.role) bare[i.ratingKey] = i; }); });
       var keys = Object.keys(bare).slice(0, 40);
-      if (filter !== 'actor' || !keys.length) return results;
+      if (filter !== 'actor' || tag.id == null || !keys.length) return results;
       return PL.plex.get('/library/metadata/' + keys.join(','), { excludeElements: 'Media,Chapter,Marker,Extras,Image', excludeFields: 'summary' }).then(function (mc) {
         (mc.Metadata || []).forEach(function (m) {
           var mine = (m.Role || []).filter(function (r) { return r.id === tag.id && r.role; })[0];
@@ -100,6 +100,8 @@
       titles: function () {
         var sections = (PL.app.sections || []).filter(function (s) { return s.type === 'movie' || s.type === 'show'; });
         return Promise.all(sections.map(function (s) {
+          // someone from the online catalogue has no library id: career() finds their titles
+          if (tag.id == null) return { section: s, items: [] };
           var p = { sort: 'originallyAvailableAt:desc', 'X-Plex-Container-Size': 200 };
           p[filter] = tag.id;
           return query(s, p).then(function (items) { return { section: s, items: items }; },
@@ -125,11 +127,14 @@
             var missing = Object.keys(all).filter(function (g) { return !have[g] && !/archive footage/i.test(all[g].role || ''); });
             return { results: full, missing: seesAll() ? missing.map(function (g) {
               var m = all[g].item;
-              return { guid: g, ratingKey: m.ratingKey, type: m.type, title: m.title, year: m.year, thumb: m.thumb, art: m.art,
+              return { online: true, guid: g, ratingKey: m.ratingKey, type: m.type, title: m.title, year: m.year, thumb: m.thumb, art: m.art,
                 originallyAvailableAt: m.originallyAvailableAt, role: all[g].role };
             }).sort(newestFirst) : [] };
           });
-        }).catch(function () { return { results: results, missing: [], failed: !!credits }; }).then(function (work) {
+        }).catch(function (err) {
+          if (tag.id == null) results.forEach(function (r) { r.err = r.err || err; }); // nothing else to go by
+          return { results: results, missing: [], failed: !!credits };
+        }).then(function (work) {
           work.results.forEach(function (r) {
             r.items.forEach(function (i) { if (credits && credits[i.guid]) i.role = credits[i.guid].role; });
           });

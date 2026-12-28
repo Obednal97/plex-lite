@@ -122,6 +122,13 @@ Up to two keyline badges added to a details page's meta line once they're known 
 "Downloading 45%"). `tone: 'accent'` draws it in the accent colour. `item` is the full Plex item
 (movie, show or episode, with `Guid`s). Called on every details page, so answer from a cache.
 
+### request(item, ctx, changed) → Promise<{label, done?, run()} | null>
+
+The button where Play would be on the page of a title that isn't in the library (bundled plugins only).
+`item` is the title from Plex's online catalogue, with its `Guid`s. The first plugin that answers with a
+button gets it; `null` leaves it to the next, and in the end to the Plex watchlist. `done`: already asked
+for. Call `changed()` once a request went through, and the page asks again.
+
 ### onSelect(item, ctx)
 
 OK on an item from one of the plugin's shelves. A shelf can also carry its own `onSelect(item, ctx)`.

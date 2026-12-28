@@ -197,7 +197,8 @@
   };
 
   // TMDB id for a Plex title. Shows without a tmdb:// Guid are found through Overseerr's search,
-  // matched on their TVDB id (or IMDb id for movies).
+  // matched on their TVDB id (or IMDb id for movies); a title it isn't tracking yet has neither in the
+  // answer, so then by the id itself ("tvdb:123", which finds only that title).
   // A failure that asking again won't change (no id, no match) is marked err.permanent.
   function permanent(err) {
     err.permanent = true;
@@ -207,13 +208,18 @@
   O.tmdbFor = function (ctx, pt) {
     if (pt.tmdb) return Promise.resolve(Number(pt.tmdb));
     if (!pt.tvdb && !pt.imdb) return Promise.reject(permanent(new Error('Plex has no TMDB, TVDB or IMDb id for this title')));
-    return O.api(ctx, 'GET', '/search?query=' + encodeURIComponent(pt.title || '') + '&page=1').then(function (data) {
-      var hit = ((data && data.results) || []).filter(function (r) {
-        if (r.mediaType !== pt.type) return false;
-        var mi = r.mediaInfo || {};
-        if (pt.tvdb && String(mi.tvdbId) === String(pt.tvdb)) return true;
-        return !!(pt.imdb && mi.imdbId && mi.imdbId === pt.imdb);
-      })[0];
+    var search = function (query, test) {
+      return O.api(ctx, 'GET', '/search?query=' + encodeURIComponent(query) + '&page=1').then(function (data) {
+        return ((data && data.results) || []).filter(function (r) { return r.mediaType === pt.type && test(r); })[0];
+      });
+    };
+    return search(pt.title || '', function (r) {
+      var mi = r.mediaInfo || {};
+      if (pt.tvdb && String(mi.tvdbId) === String(pt.tvdb)) return true;
+      return !!(pt.imdb && mi.imdbId && mi.imdbId === pt.imdb);
+    }).then(function (hit) {
+      return hit || search(pt.tvdb ? 'tvdb:' + pt.tvdb : 'imdb:' + pt.imdb, function () { return true; });
+    }).then(function (hit) {
       if (!hit) throw permanent(new Error('Couldn\'t find this title on Overseerr'));
       return hit.id;
     });

@@ -23,6 +23,10 @@ releases are fixes only.
   shows they only guest-starred in are listed too, and a last row has the rest of their career that
   isn't in your library (for the owner's profile only, as Plex hides titles from the others without
   saying so).
+- **A page for titles that aren't in your library.** Choosing one on a person's page (or in the
+  player's Cast panel) opens its page, with the summary, ratings and cast from Plex's online catalogue
+  and **Request** where Play would be: it asks Overseerr when you're signed in to it (a show asks which
+  seasons), else adds the title to your Plex watchlist. A title already asked for says so.
 - **Who is that? while you watch.** OK (or a click or tap) on someone in the player's Cast tab opens a
   side panel over the picture, which plays on: who they are, the character they play here, and their
   films and shows. The panel fades to clear so the show stays visible. Opening one of the titles asks

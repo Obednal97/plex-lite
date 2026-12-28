@@ -132,7 +132,7 @@
     });
     (item.Director || []).forEach(function (d) { out.push({ id: d.id, name: d.tag, tagKey: d.tagKey, role: 'Director', thumb: d.thumb, filter: 'director' }); });
     (item.Writer || []).slice(0, 3).forEach(function (w) { out.push({ id: w.id, name: w.tag, tagKey: w.tagKey, role: 'Writer', thumb: w.thumb, filter: 'writer' }); });
-    return out.filter(function (p) { return p.id != null && p.name; });
+    return out.filter(function (p) { return (p.id != null || p.tagKey) && p.name; });
   }
 
   function extraLabel(extra) {
@@ -178,10 +178,11 @@
     var self = this;
     var item = this.item;
     var key = item.type === 'season' ? item.parentRatingKey : item.ratingKey;
-    var p = fetchFull(key).then(function (full) {
+    var p = (item.online ? PL.onlineTitle(item) : fetchFull(key)).then(function (full) {
       self.full = full;
       self.extras = (full.Extras && full.Extras.Metadata) || [];
       self.cast = people(full);
+      if (full.online) return null;
       if (full.type === 'show') {
         return PL.plex.children(full.ratingKey).then(function (seasons) {
           self.seasons = seasons;
@@ -262,6 +263,10 @@
   DetailsScreen.prototype.buttons = function () {
     var self = this;
     var f = this.full;
+    if (f.online) {
+      var r = this.request || { label: 'Checking…' };
+      return [{ id: 'request', kind: 'primary', icon: r.done ? 'check' : 'download', label: r.label, action: r.run }];
+    }
     var target = this.playTarget();
     var out = [];
     if (target) {
@@ -398,8 +403,22 @@
       this.stack.enter();
     }
     if (this.visible) this.stack.focus(true);
+    if (f.online) {
+      this.loadRequest();
+      return;
+    }
     this.loadPluginActions(f);
     this.loadBadges(f);
+  };
+
+  // A title that isn't in the libraries has Request where Play would be (js/online-title.js).
+  DetailsScreen.prototype.loadRequest = function () {
+    var self = this;
+    PL.requestButton(this.full, function () { self.loadRequest(); }).then(function (b) {
+      if (!self.alive) return;
+      self.request = b;
+      self.buttonRow.setButtons(self.buttons());
+    });
   };
 
   // Their work in every library (person page); crew use the director/writer filter.

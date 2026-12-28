@@ -72,16 +72,19 @@
     O.forgetCached('requests');
   }
 
+  // -> Promise<whether it went through>
   function submit(ctx, item, seasons) {
     var body = { mediaType: item.osType, mediaId: item.tmdbId };
     if (item.osType === 'tv') body.seasons = seasons;
     ctx.toast('Requesting ' + item.title + '…');
-    api(ctx, 'POST', '/request', body).then(function () {
+    return api(ctx, 'POST', '/request', body).then(function () {
       if (item.status < 2) item.status = 2;
       requested(item);
       ctx.toast('Requested ' + item.title + (item.osType === 'tv' ? ' · ' + O.seasonsLabel(seasons) : ''));
+      return true;
     }, function (err) {
       ctx.toast(err.status === 403 ? 'Your Overseerr account can\'t request this' : (err.message || 'The request failed'), 5000);
+      return false;
     });
   }
 
@@ -92,8 +95,11 @@
   }
 
   // Movies get one row; shows list "All/remaining seasons" plus each season with its status.
-  // item: {osType: 'movie'|'tv', tmdbId, title, year, status}
-  O.openRequest = function (item, ctx) {
+  // item: {osType: 'movie'|'tv', tmdbId, title, year, status}; changed (optional): it was requested
+  O.openRequest = function (item, ctx, changed) {
+    var ask = function (seasons) {
+      submit(ctx, item, seasons).then(function (ok) { if (ok && changed) changed(); });
+    };
     var heading = item.title + (item.year ? ' (' + item.year + ')' : '');
     var noop = function () {};
     if (item.osType === 'movie') {
@@ -101,7 +107,7 @@
       ctx.sheet([{
         heading: heading,
         rows: label ? [{ label: label + ' on Overseerr', action: noop }]
-          : [{ label: 'Request ' + item.title, action: function () { submit(ctx, item); } }],
+          : [{ label: 'Request ' + item.title, action: function () { ask(); } }],
       }]);
       return;
     }
@@ -114,7 +120,7 @@
         rows.push({
           // "Request all seasons", "Request Season 3", "Request Seasons 4 and 5"
           label: open.length === seasons.length ? 'Request all seasons' : 'Request ' + O.seasonsLabel(open),
-          action: function () { submit(ctx, item, open); },
+          action: function () { ask(open); },
         });
       }
       var today = new Date().toISOString().slice(0, 10);
@@ -124,13 +130,54 @@
         rows.push({
           label: s.name || ('Season ' + s.season),
           sub: st || soon || (s.episodes ? s.episodes + (s.episodes === 1 ? ' episode' : ' episodes') : ''),
-          action: st ? noop : function () { submit(ctx, item, [s.season]); },
+          action: st ? noop : function () { ask([s.season]); },
         });
       });
       if (!rows.length) rows.push({ label: 'Nothing to request', action: noop });
       ctx.sheet([{ heading: heading, rows: rows }]);
     }, function (err) { ctx.toast(err.message, 5000); });
   };
+
+  // The Request button of a title that isn't in the library. A film is requested at once, a show asks
+  // which seasons; one already asked for says how far it has got.
+  function request(item, ctx, changed) {
+    if (!O.ready(ctx)) return null;
+    // Overseerr out of reach: never the watchlist instead, OK asks it again
+    var retry = {
+      label: 'Request',
+      run: function () {
+        ctx.toast('Couldn\'t reach Overseerr, trying again…');
+        changed();
+      },
+    };
+    return within(O.plexTitle(ctx, item).then(function (pt) {
+      return O.tmdbFor(ctx, pt).then(function (tmdb) {
+        var tv = pt.type === 'tv';
+        // (no answer: it can still be asked for, and a failure then says why)
+        return within(tv ? O.show(ctx, tmdb, 30000) : O.lookup(ctx, 'movie', tmdb), DETAILS_WAIT_MS, null).then(function (r) {
+          var t = { osType: pt.type, tmdbId: tmdb, title: pt.title, year: pt.year, status: r && r.media ? r.media.status : 1 };
+          var state = tv && (!r || O.openSeasons(r.seasons).length) ? '' : statusLabel(t.status);
+          var sent = false;
+          return {
+            label: state || 'Request',
+            done: !!state,
+            run: function () {
+              if (tv || state) return O.openRequest(t, ctx, changed);
+              if (sent) return;
+              sent = true;
+              submit(ctx, t).then(function (ok) {
+                sent = ok;
+                if (ok) changed();
+              });
+            },
+          };
+        });
+      });
+    }).then(null, function (err) {
+      if (err && err.permanent) return null; // a title it can't match
+      throw err;
+    }), 7000, retry); // (the host gives up at 8 s)
+  }
 
   // ---- Missing seasons of a show that is in Plex ---------------------------------------------------
 
@@ -360,6 +407,7 @@
     web: true,
     settingsRows: settings,
     actions: actions,
+    request: request,
     badges: O.badges,
 
     // Trending, Popular and Upcoming among the library's own rows, and Downloading at the end

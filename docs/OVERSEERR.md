@@ -84,6 +84,13 @@ without trending's `mediaType` send both kinds; only the asked-for kind is kept.
 app keeps each list for 30 minutes per profile, shared by Search and both libraries; a request made
 from Plex Lite clears the affected caches.
 
+## Request, on a title that isn't in the library
+
+The page of such a title (opened from a person's page) has a Request button where Play would be
+(`request` in `plugin.js`). A film is requested at once; a show opens the season request sheet. What was
+already asked for reads Requested, Processing and so on. A profile that isn't signed in to Overseerr, or
+a title Overseerr can't match, gets the Plex watchlist instead (`js/online-title.js`).
+
 ## Request seasons
 
 A show page (and a season page) of a show that's in Plex gets a "Request seasons" pill, and the

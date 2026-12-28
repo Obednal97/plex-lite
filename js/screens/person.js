@@ -129,8 +129,7 @@
             kind: 'poster',
             shadow: shadow,
             onFocusItem: ambient,
-            onSelect: gone ? function (item) { PL.toast(item.title + ' isn\'t in your library'); } :
-              function (item) { PL.app.push(screens.details(item)); },
+            onSelect: function (item) { PL.app.push(screens.details(item)); },
             onLongPress: gone && function () { return true; },
           });
           s.height += 30; // the character's line

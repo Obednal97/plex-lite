@@ -9,6 +9,9 @@
 //   def.actions(item, ctx)       -> [{label, icon?, run()}] | Promise<[…]>  details pills + hold-OK menu
 //                                   (shown at once; a promise's when it settles)
 //   def.badges(item, ctx)        -> Promise<[{label, tone?}]>                 keyline badges on a details page
+//   def.request(item, ctx, changed) -> Promise<{label, done?, run()} | null>  the Request button of a
+//                                   title that isn't in the library (js/online-title.js); null: can't
+//                                   take it. changed(): the button is out of date, ask again
 //   def.onSelect(item, ctx)      OK on an item that came from one of its shelves
 //   def.onPlayback(event, ctx)   playback events (play, pause, resume, stop, ended, buffering-*), fire-and-forget
 //   def.services                 [luna service ids] bundled in plugins/<id>/service/
@@ -339,6 +342,15 @@
     });
     if (onLate || !pending.length) return flatten(slots);
     return Promise.all(pending).then(function () { return flatten(slots); });
+  };
+
+  // Promise<{label, done, run()} | null>: the first bundled plugin's that can take the request.
+  plugins.request = function (item, changed) {
+    return Promise.all(active().filter(function (d) { return d.request && !d.external; }).map(function (d) {
+      return safeAsync(d, 'request', function () { return d.request(item, d.ctx, changed); }).then(function (b) {
+        return b && b.label && b.run ? { label: b.label, done: b.done, run: cleanActions(d, [b])[0].run } : null;
+      });
+    })).then(function (list) { return list.filter(Boolean)[0] || null; });
   };
 
   // ---- Tabs (declarative screens) ----------------------------------------------------------------

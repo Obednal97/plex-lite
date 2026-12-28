@@ -13,10 +13,11 @@ const TAG = { id: 5, tagKey: 'abc', name: 'A. Person' };
 // lib: what the actor filter finds; owned: what a lookup by guid finds; credits/about: Plex's online
 // answers (null: unreachable); roles: ratingKey -> the character on the title itself
 function env({ lib = [], owned = [], credits = null, about = null, roles = {}, profile = null, fail = null }) {
-  const e = domEnv(['js/plex.js', 'js/person-data.js', 'js/screens/common.js', 'js/runtime.js', 'js/screens/details.js', 'js/screens/person.js']);
+  const e = domEnv(['js/plex.js', 'js/person-data.js', 'js/online-title.js', 'js/screens/common.js', 'js/runtime.js', 'js/screens/details.js', 'js/screens/person.js']);
   const { PL } = e;
   PL.storage = { get: (k, d) => (k === 'profile' ? profile : d), set() {} };
   PL.app = { pushed: [], push(s) { this.pushed.push(s); }, pop() { this.popped = true; }, top() { return null; }, backdrop: { set() {} }, sections: [{ key: '1', type: 'movie', title: 'Movies' }] };
+  PL.plugins = { request: () => Promise.resolve(null) };
   PL.toasts = [];
   PL.toast = (t) => PL.toasts.push(t);
   PL.warn = () => {};
@@ -115,10 +116,11 @@ test('person page: facts, bio (OK opens it all), characters, and a last row of w
   screen.key(K.DOWN);
   screen.key(K.DOWN);
   screen.key(K.ENTER);
-  assert.equal(PL.app.pushed.length, 1, 'a title that isn\'t there has no page');
-  assert.match(PL.toasts[0], /Film 7 isn't in your library/);
-  assert.equal(screen.key(K.OK_LONG), true, 'nor quick actions');
-  assert.equal(PL.app.pushed.length, 1);
+  assert.equal(PL.app.pushed.length, 2, 'a title that isn\'t there has a page too');
+  assert.equal(PL.app.pushed[1].item.title, 'Film 7');
+  assert.equal(PL.app.pushed[1].item.online, true);
+  assert.equal(screen.key(K.OK_LONG), true, 'but no quick actions');
+  assert.equal(PL.app.pushed.length, 2);
 });
 
 test('person page: someone with nothing in the libraries still shows their career', async () => {

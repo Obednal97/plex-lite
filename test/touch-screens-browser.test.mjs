@@ -185,7 +185,17 @@ describe('touch screens in a browser (phone)', { skip: !RUN && 'set PLEXLITE_BRO
     assert.equal(await on.locator('.t-det-more').textContent(), 'Less');
     if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT, fullPage: true });
     await on.locator('.t-card', { hasText: 'Notorious' }).click();
-    await page.locator('.toast', { hasText: 'Notorious isn\'t in your library' }).waitFor();
+    // its page: what it is, who is in it, and Request where Play would be
+    const btn = on.locator('.t-det-play .t-btn-label');
+    await btn.filter({ hasText: 'Request' }).waitFor();
+    assert.match(await on.locator('.t-det-sumtext').textContent(), /demo summary for Notorious/);
+    assert.equal(await on.locator('.t-det-actions .t-btn').count(), 0);
+    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT.replace('.png', '-missing.png') });
+    await btn.click();
+    await btn.filter({ hasText: 'On your watchlist' }).waitFor();
+    // someone in its cast has their page, with their library titles
+    await on.locator('.t-personcard', { hasText: 'Cary Grant' }).click();
+    await on.locator('.t-card', { hasText: 'Charade' }).waitFor();
     await page.done();
   });
 

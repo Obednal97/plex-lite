@@ -57,7 +57,7 @@
       const g = ++gen;
       if (!quiet) body.replaceChildren(ui.spinner());
       const sections = (PL.app.sections || []).filter((s) => s.type === 'movie' || s.type === 'show');
-      if (id == null || !sections.length) {
+      if ((id == null && !person.tagKey) || !sections.length) {
         body.replaceChildren(ui.empty('Nothing with ' + (name || 'this person') + ' in your libraries'));
         return;
       }
@@ -97,8 +97,7 @@
       if (art && !glow.firstChild) glow.replaceChildren(ui.img(P.ambient(art), null, true));
       const secs = found.map((r) => section(r.section.title, r.items, { onChange: () => load(true) }));
       if (missing.length) {
-        const tell = (it) => T.toast(it.title + ' isn\'t in your library');
-        secs.push(section('Not in your library', missing, { onSelect: tell, onHold: tell }));
+        secs.push(section('Not in your library', missing, { onSelect: T.open, onHold: T.open }));
       }
       body.replaceChildren(...secs);
     }

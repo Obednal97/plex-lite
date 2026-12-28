@@ -1274,14 +1274,13 @@
       { label: 'Open ' + item.title, icon: 'info', action: () => { this.exit(); T.open(item); } },
       { label: 'Keep watching', icon: 'play' },
     ] });
-    const tell = (item) => T.toast(item.title + ' isn\'t in your library');
-    const section = (title, items, onSelect) => (items.length ? [h('div.t-sheet-heading', { text: title }),
-      h('div.t-grid', null, items.map((it) => T.ui.poster(it, { caption: true, onSelect, onHold: onSelect })))] : []);
+    const section = (title, items) => (items.length ? [h('div.t-sheet-heading', { text: title }),
+      h('div.t-grid', null, items.map((it) => T.ui.poster(it, { caption: true, onSelect: open, onHold: open })))] : []);
     const render = (work) => {
       if (entry.closing) return;
       const mine = work.results.flatMap((r) => r.items).sort(PL.person.newestFirst);
       const err = work.results.find((r) => r.err);
-      const all = section('In your library', mine, open).concat(section('Not in your library', work.missing, tell));
+      const all = section('In your library', mine).concat(section('Not in your library', work.missing));
       body.replaceChildren(...(all.length ? all : [T.ui.empty(err ? PL.errorMessage(err.err) : 'Nothing in your libraries')]));
     };
     data.titles().then((results) => {

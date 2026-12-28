@@ -576,3 +576,66 @@ test('host: openItem opens the touch layer\'s page while it shows', () => {
   row().action();
   eq(shown, [{ ratingKey: '6' }]);
 });
+
+test('Request on a title that isn\'t in the library: a film at once, a show by season, its state after', async () => {
+  const env = await signedIn();
+  try {
+    const at = (type, id) => ({ online: true, type, ratingKey: 'abc', title: 'T', Guid: [{ id: 'tmdb://' + id }] });
+    const ask = (item, changed) => env.PL.def.request(item, env.ctx, changed || (() => {}));
+    const until = async (fn) => { for (let i = 0; i < 100 && !fn(); i++) await new Promise((r) => setTimeout(r, 10)); assert.ok(fn()); };
+    let n = 0;
+    const film = at('movie', 910002); // Safety Last!
+    const b = await ask(film, () => { n += 1; });
+    assert.equal(b.label, 'Request');
+    b.run();
+    b.run(); // a second press while it is on its way
+    await until(() => n);
+    assert.equal(n, 1);
+    assert.equal(env.sheets.length, 0, 'no sheet in between');
+    const after = await ask(film);
+    assert.ok(after.done && after.label !== 'Request', after.label);
+    assert.equal((await ask(at('movie', 910000))).label, 'Requested');
+
+    const show = at('tv', 930001); // The Lighthouse Diaries
+    show.type = 'show';
+    const s = await ask(show, () => { n += 1; });
+    assert.equal(s.label, 'Request');
+    s.run();
+    await until(() => env.sheets.length);
+    env.sheets[0][0].rows[0].action(); // Request all seasons
+    await until(() => n === 2);
+    assert.ok((await ask(show)).done);
+
+    env.ctx.profileValue = { uuid: 'someone-else', title: 'Kid' };
+    assert.equal(await ask(film), null, 'not signed in: left to the watchlist');
+  } finally { env.s.close(); }
+});
+
+test('a title Overseerr isn\'t tracking yet, without a TMDB id, is found by its TVDB or IMDb id', async () => {
+  const asked = [];
+  const { O, ctx } = plugin({ service: (m, p) => {
+    const q = decodeURIComponent(/query=([^&]*)/.exec(p.path)[1]);
+    asked.push(q);
+    return Promise.resolve({ status: 200, data: { results: q === 'Lost' ? [{ id: 1, mediaType: 'tv' }] : q === 'tvdb:73739' ? [{ id: 4607, mediaType: 'tv' }] : [] } });
+  } });
+  assert.equal(await O.tmdbFor(ctx, { type: 'tv', title: 'Lost', tvdb: '73739', imdb: 'tt0411008' }), 4607);
+  eq(asked, ['Lost', 'tvdb:73739']);
+  await assert.rejects(O.tmdbFor(ctx, { type: 'movie', title: 'X', imdb: 'tt1' }), (e) => e.permanent === true);
+  eq(asked.slice(2), ['X', 'imdb:tt1']);
+});
+
+test('Request while Overseerr is out of reach asks it again; a title it can\'t match is left to the watchlist', async () => {
+  const env = await signedIn();
+  try {
+    let n = 0;
+    const real = env.ctx.service;
+    const item = { online: true, type: 'show', ratingKey: 'abc', title: 'Nowhere', Guid: [{ id: 'tvdb://1' }] };
+    env.ctx.service = () => Promise.reject(new Error('down'));
+    const b = await env.PL.def.request(item, env.ctx, () => { n += 1; });
+    assert.equal(b.label, 'Request');
+    b.run();
+    assert.equal(n, 1);
+    env.ctx.service = real;
+    assert.equal(await env.PL.def.request(item, env.ctx, () => {}), null);
+  } finally { env.s.close(); }
+});

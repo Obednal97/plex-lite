@@ -117,7 +117,7 @@
     ((full && full.Role) || []).slice(0, MAX_CAST).forEach((r) => out.push({ id: r.id, tag: r.tag, tagKey: r.tagKey, role: r.role || '', thumb: r.thumb, filter: 'actor' }));
     ((full && full.Director) || []).forEach((d) => out.push({ id: d.id, tag: d.tag, tagKey: d.tagKey, role: 'Director', thumb: d.thumb, filter: 'director' }));
     ((full && full.Writer) || []).slice(0, 3).forEach((w) => out.push({ id: w.id, tag: w.tag, tagKey: w.tagKey, role: 'Writer', thumb: w.thumb, filter: 'writer' }));
-    return out.filter((p) => p.id != null && p.tag);
+    return out.filter((p) => (p.id != null || p.tagKey) && p.tag);
   }
 
   // Which library filter lists a person's titles: their own (Plex's tags carry "actor=35"), else
@@ -234,7 +234,7 @@
       wantSeason: item.type === 'season' ? item.ratingKey : null,
     };
 
-    const bar = ui.backBar({ title: barTitle(item), more: () => openMenu() });
+    const bar = ui.backBar({ title: barTitle(item), more: item.online ? null : () => openMenu() });
     const hero = h('div.t-det-hero');
     const heroImg = h('div.t-det-art');
     hero.appendChild(heroImg);
@@ -317,6 +317,11 @@
 
     function playBlock() {
       const box = h('div.t-det-play');
+      if (st.full.online) {
+        const r = st.request || { label: 'Checking…' };
+        box.appendChild(ui.button({ kind: 'primary', icon: r.done ? 'check' : 'plus', label: r.label, action: r.run }));
+        return box;
+      }
       const target = playTarget();
       const pb = D.playButton(target, st.type);
       if (!pb) return box;
@@ -334,6 +339,7 @@
     function actionsRow() {
       const row = h('div.t-det-actions');
       const f = st.full;
+      if (f.online) return row;
       const target = playTarget();
       const tr = D.trailer(f, st.extras);
       const ids = D.actions({ type: st.type, target, trailer: tr, tracks: D.hasTracks(f) });
@@ -606,7 +612,8 @@
       setPoster(st.type === 'season' && sub ? sub : f);
       const headBox = head(f);
       st.actions = actionsRow();
-      const kids = [headBox, playBlock(), st.actions];
+      st.play = playBlock();
+      const kids = [headBox, st.play, st.actions];
       const summary = (st.type === 'season' && sub && sub.summary) || f.summary;
       let sumBox = null;
       if (summary) {
@@ -627,7 +634,20 @@
       lists.querySelectorAll('[data-key]').forEach((s) => { if (s.row && rowsX[s.dataset.key]) s.row.scrollLeft = rowsX[s.dataset.key]; });
       st.summary = sumBox;
       requestAnimationFrame(() => { if (sumBox) sumBox.measure(); });
-      lateBadges(f);
+      if (f.online) loadRequest();
+      else lateBadges(f);
+    }
+
+    // a title that isn't in the libraries has Request where Play would be (js/online-title.js)
+    function loadRequest() {
+      const f = st.full;
+      PL.requestButton(f, loadRequest).then((b) => {
+        if (!st.alive || st.full !== f) return;
+        st.request = b;
+        const box = playBlock();
+        st.play.replaceWith(box);
+        st.play = box;
+      });
     }
 
     // a file of the wrong length, and the plugins'
@@ -673,8 +693,9 @@
     function load() {
       const gen = ++st.gen;
       st.busy = true;
-      return showKeyFor().then((key) => fetchFull(key)).then((full) => {
+      return showKeyFor().then((key) => (item.online ? PL.onlineTitle(item) : fetchFull(key))).then((full) => {
         const next = { full, extras: (full.Extras && full.Extras.Metadata) || [], cast: D.people(full), eps: {} };
+        if (full.online) return next;
         const jobs = [];
         if (full.type === 'show') {
           jobs.push(PL.plex.children(full.ratingKey).then((seasons) => {
@@ -713,7 +734,7 @@
         const y = window.scrollY;
         render();
         if (!first && T.top() === page) window.scrollTo(0, y);
-        if (first) pluginActions(st.full);
+        if (first && !st.full.online) pluginActions(st.full);
         else if (st.plugins.length) { /* the row was rebuilt with them */ }
       }, (err) => {
         st.busy = false;

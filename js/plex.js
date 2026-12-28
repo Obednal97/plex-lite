@@ -70,9 +70,10 @@
     return PL.http(method, url, { timeout: 15000 });
   };
 
-  // Plex's online catalogue: people's biographies and credits (js/person-data.js).
-  plex.discover = function (path) {
-    return PL.http('GET', withParams(DISCOVER + path, plex.commonParams(plex.token)), { timeout: 8000 }).then(function (res) {
+  // Plex's online catalogue: people's biographies and credits (js/person-data.js), titles that aren't
+  // in the libraries and the account's watchlist (js/online-title.js).
+  plex.discover = function (path, method) {
+    return PL.http(method || 'GET', withParams(DISCOVER + path, plex.commonParams(plex.token)), { timeout: 8000 }).then(function (res) {
       return (res && res.MediaContainer) || {};
     });
   };

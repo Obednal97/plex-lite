@@ -115,7 +115,6 @@
       }
       var r = rows[index];
       if (!r) return;
-      if (r.gone) return PL.toast(r.item.title + ' isn\'t in your library');
       PL.app.push(screens.sheet([{ heading: 'Stop watching?', rows: [
         { label: 'Open ' + r.item.title, action: function () { player.exit(); PL.app.push(screens.details(r.item)); } },
         { label: 'Keep watching' },

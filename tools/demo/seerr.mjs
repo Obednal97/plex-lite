@@ -75,6 +75,9 @@ export function createSeerr(model) {
   }
   CLASSICS.forEach(([title, year, overview], i) => add({ type: 'movie', id: 910000 + i, title, year, date: `${year}-02-01`, overview,
     posterPath: poster(slug(title)), backdropPath: backdrop(slug(title)), status: 1 }));
+  // the rest of the careers on the demo's person pages
+  Object.values((model && model.lib && model.lib.careers) || {}).forEach((c) => c.credits.forEach((x) => add({ type: 'movie', id: demoTmdb(slug(x.title)), title: x.title, year: x.year,
+    date: `${x.year}-01-01`, overview: '', posterPath: poster(slug(x.title)), backdropPath: backdrop(slug(x.title)), status: 1 })));
   UPCOMING.forEach(([title, inDays, overview], i) => add({ type: 'movie', id: 920000 + i, title, year: Number(day(inDays).slice(0, 4)), date: day(inDays), overview,
     posterPath: poster(slug(title)), backdropPath: backdrop(slug(title)), status: 1, upcoming: true }));
   SHOWS.forEach(([title, year, n, overview], i) => {

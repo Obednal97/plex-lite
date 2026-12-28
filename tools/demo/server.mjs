@@ -73,6 +73,7 @@ function send(res, status, body, type, extra) {
   res.end(buf);
 }
 
+const watchlist = new Set();
 const container = (fields) => ({ MediaContainer: { size: 0, ...fields } });
 
 // Internal fields (_*) never leave the server; lists drop the heavy parts like Plex does.
@@ -794,6 +795,15 @@ createServer(async (req, res) => {
     if ((m = /^\/discover\/library\/people\/([^/]+)(\/credits)?$/.exec(path))) {
       const mc = m[2] ? model.credits(m[1]) : model.about(m[1]);
       return mc ? send(res, 200, container(mc)) : send(res, 404, 'no such person', 'text/plain');
+    }
+    if ((m = /^\/discover\/library\/metadata\/([^/]+)(\/userState)?$/.exec(path))) {
+      const mc = model.onlineTitle(m[1]);
+      if (!mc) return send(res, 404, 'no such title', 'text/plain');
+      return send(res, 200, container(m[2] ? { UserState: [{ ratingKey: m[1], watchlistedAt: watchlist.has(m[1]) ? 1 : undefined }] } : mc));
+    }
+    if ((m = /^\/discover\/actions\/(addTo|removeFrom)Watchlist$/.exec(path)) && req.method === 'PUT') {
+      watchlist[m[1] === 'addTo' ? 'add' : 'delete'](url.searchParams.get('ratingKey'));
+      return send(res, 200, container({}));
     }
     if (path.startsWith('/plextv/')) return plextv(req, res, path.slice(7));
     const file = normalize(join(APP, path === '/' ? 'index.html' : path));

@@ -91,6 +91,17 @@ class Model {
     return { size: 1, CreditGroup: [{ type: 'actor', title: 'Actor', Credit: own.concat(rest) }] };
   }
 
+  // A title from someone's career that isn't in the library, as the online catalogue has it.
+  onlineTitle(key) {
+    for (const [id, c] of Object.entries(this.lib.careers || {})) {
+      const x = c.credits.find((t) => slug(t.title) === key);
+      if (x) return { size: 1, Metadata: [{ ratingKey: key, guid: `plex://movie/${key}`, type: 'movie', title: x.title, year: x.year, duration: 6000000,
+        summary: `A demo summary for ${x.title}.`, Guid: [{ id: `tmdb://${demoTmdb(key)}` }], Genre: [{ tag: 'Drama' }],
+        Role: [{ id, tag: c.about.title, role: x.role }] }] };
+    }
+    return null;
+  }
+
   // Registers an image under a Plex-looking path and returns the path.
   imagePath(path, ref) {
     if (!ref) return undefined;
