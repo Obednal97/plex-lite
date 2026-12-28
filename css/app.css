@@ -366,4 +366,20 @@ body.fast * { transition-duration: 90ms !important; transition-timing-function: 
   background: var(--glass); border: 1px solid var(--glass-edge);
 }
 .person-portrait .card-img { border-radius: 50%; width: 200px; height: 200px; }
-.person-text { position: absolute; left: 340px; top: 120px; width: 1400px; }
+.person-text { position: absolute; left: 340px; top: 60px; width: 1400px; }
+.person-text .hero-meta { margin-top: 6px; }
+.person-head.zone-above { opacity: 1; }
+.person-bio { margin: 6px -20px 0; padding: 10px 20px; border-radius: 18px; }
+.person-bio.focused, .pointer .person-bio:hover { background: rgba(247, 250, 252, 0.16); }
+.pointer .person-bio { cursor: pointer; }
+.person-bio-text {
+  font-size: 26px; line-height: 36px; color: var(--reading); overflow: hidden;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3;
+}
+/* every poster says which character: captions stay up here */
+.person-screen .card-poster .card-meta { opacity: 1; }
+.person-screen .card-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.person-screen .card-role { color: var(--text); }
+.sheet.text-sheet { width: 960px; }
+.text-sheet-view { max-height: 760px; overflow: hidden; margin: 0 22px; }
+.text-sheet-body { font-size: 28px; line-height: 40px; color: var(--reading); white-space: pre-line; transition: transform var(--t-scroll) var(--ease); }

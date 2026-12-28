@@ -68,11 +68,27 @@ class Model {
   person(name) {
     if (!this.people.has(name)) {
       const photo = (this.lib.people || {})[name];
-      const p = { id: this.nextId++, tag: name };
+      const p = { id: this.nextId++, tag: name, tagKey: slug(name) };
       if (photo) p.thumb = this.imagePath(`/library/people/${p.id}/thumb`, `media:${photo}`);
       this.people.set(name, p);
     }
     return this.people.get(name);
+  }
+
+  // Plex's online catalogue for a person: who they are, and their credits (the library's own titles
+  // plus library.json's `careers`).
+  about(tagKey) {
+    const c = (this.lib.careers || {})[tagKey];
+    return c && { size: 1, Metadata: [c.about] };
+  }
+
+  credits(tagKey) {
+    const c = (this.lib.careers || {})[tagKey];
+    if (!c) return null;
+    const own = this.movies.concat(this.shows).filter((i) => (i.Role || []).some((r) => r.tagKey === tagKey))
+      .map((i) => ({ role: i.Role.find((r) => r.tagKey === tagKey).role, Metadata: { type: i.type, title: i.title, year: i.year, ratingKey: i.guid.split('/').pop() } }));
+    const rest = c.credits.map((x) => ({ role: x.role, Metadata: { type: 'movie', title: x.title, year: x.year, originallyAvailableAt: `${x.year}-01-01`, ratingKey: slug(x.title) } }));
+    return { size: 1, CreditGroup: [{ type: 'actor', title: 'Actor', Credit: own.concat(rest) }] };
   }
 
   // Registers an image under a Plex-looking path and returns the path.
@@ -118,7 +134,7 @@ class Model {
     const id = m.id || slug(m.title);
     const durationMs = Math.round((m.durationMin || 90) * 60000);
     const item = {
-      ratingKey: rk, key: `/library/metadata/${rk}`, guid: `demo://movie/${id}`, type: 'movie', Guid: [{ id: `tmdb://${demoTmdb(id)}` }],
+      ratingKey: rk, key: `/library/metadata/${rk}`, guid: `plex://movie/${id}`, type: 'movie', Guid: [{ id: `tmdb://${demoTmdb(id)}` }],
       librarySectionID: 1, librarySectionKey: '/library/sections/1', librarySectionTitle: 'Movies',
       title: m.title, titleSort: titleSort(m.title), originalTitle: m.originalTitle, year: m.year,
       originallyAvailableAt: m.released || `${m.year}-01-01`, summary: m.summary, tagline: m.tagline,
@@ -165,7 +181,7 @@ class Model {
     const rk = this.key();
     const id = s.id || slug(s.title);
     const show = {
-      ratingKey: rk, key: `/library/metadata/${rk}/children`, guid: `demo://show/${id}`, type: 'show', Guid: [{ id: `tmdb://${demoTmdb(id)}` }],
+      ratingKey: rk, key: `/library/metadata/${rk}/children`, guid: `plex://show/${id}`, type: 'show', Guid: [{ id: `tmdb://${demoTmdb(id)}` }],
       librarySectionID: 2, librarySectionKey: '/library/sections/2', librarySectionTitle: 'TV Shows',
       title: s.title, titleSort: titleSort(s.title), year: s.year, originallyAvailableAt: s.released || `${s.year}-01-01`,
       summary: s.summary, studio: s.studio, contentRating: s.contentRating || undefined,
@@ -288,6 +304,7 @@ class Model {
     if (q.get('decade')) out = out.filter((it) => String(it._decade) === q.get('decade'));
     // Plex's title filter: a case-insensitive "contains"
     if (q.get('title')) out = out.filter((it) => String(it.title).toLowerCase().includes(q.get('title').toLowerCase()));
+    if (q.get('guid')) out = out.filter((it) => q.get('guid').split(',').includes(it.guid));
     if (q.get('unwatched') === '1') {
       out = out.filter((it) => (it.type === 'show' ? it.viewedLeafCount < it.leafCount : !it.viewCount));
     }
@@ -400,7 +417,7 @@ class Model {
     const shows = this.shows.filter((s) => hit(s.title));
     const episodes = this.shows.reduce((a, s) => a.concat(this.episodesOf(s)), []).filter((e) => hit(e.title));
     const people = [...this.people.values()].filter((p) => hit(p.tag)).slice(0, 20)
-      .map((p) => ({ id: p.id, tag: p.tag, thumb: p.thumb, librarySectionID: 1, type: 'tag', tagType: 6 }));
+      .map((p) => ({ id: p.id, tag: p.tag, tagKey: p.tagKey, thumb: p.thumb, librarySectionID: 1, type: 'tag', tagType: 6 }));
     const hubs = [];
     if (movies.length) hubs.push(this.hub('movie', 'Movies', 'movie', movies));
     if (shows.length) hubs.push(this.hub('show', 'Shows', 'show', shows));

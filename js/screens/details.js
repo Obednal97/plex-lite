@@ -123,15 +123,15 @@
     });
   }
 
-  // Cast first, then crew, as {id, name, role, thumb, filter}. `filter` is the library filter
+  // Cast first, then crew, as {id, name, tagKey, role, thumb, filter}. `filter` is the library filter
   // that lists this person's titles.
   function people(item) {
     var out = [];
     (item.Role || []).slice(0, MAX_CAST).forEach(function (r) {
-      out.push({ id: r.id, name: r.tag, role: r.role || '', thumb: r.thumb, filter: 'actor' });
+      out.push({ id: r.id, name: r.tag, tagKey: r.tagKey, role: r.role || '', thumb: r.thumb, filter: 'actor' });
     });
-    (item.Director || []).forEach(function (d) { out.push({ id: d.id, name: d.tag, role: 'Director', thumb: d.thumb, filter: 'director' }); });
-    (item.Writer || []).slice(0, 3).forEach(function (w) { out.push({ id: w.id, name: w.tag, role: 'Writer', thumb: w.thumb, filter: 'writer' }); });
+    (item.Director || []).forEach(function (d) { out.push({ id: d.id, name: d.tag, tagKey: d.tagKey, role: 'Director', thumb: d.thumb, filter: 'director' }); });
+    (item.Writer || []).slice(0, 3).forEach(function (w) { out.push({ id: w.id, name: w.tag, tagKey: w.tagKey, role: 'Writer', thumb: w.thumb, filter: 'writer' }); });
     return out.filter(function (p) { return p.id != null && p.name; });
   }
 
@@ -404,7 +404,7 @@
 
   // Their work in every library (person page); crew use the director/writer filter.
   DetailsScreen.prototype.openPerson = function (person) {
-    PL.app.push(screens.person({ id: person.id, name: person.name, thumb: person.thumb, role: person.role }, { filter: person.filter || 'actor' }));
+    PL.app.push(screens.person(person, { filter: person.filter || 'actor' }));
   };
 
   // Plugin actions (e.g. "Request on Overseerr") become extra pills: the ones known at once with the

@@ -526,7 +526,7 @@
             type: 'person',
             title: d.tag,
             thumb: d.thumb,
-            person: { id: d.id, name: d.tag, thumb: d.thumb },
+            person: { id: d.id, name: d.tag, tagKey: d.tagKey, thumb: d.thumb },
           };
           seen['id:' + d.id] = item;
           seen['name:' + d.tag] = item;
@@ -690,7 +690,7 @@
     }
     if (item.type === 'person') {
       var p = item.person;
-      PL.app.push(screens.person({ id: p.id, name: p.name, thumb: item.thumb || p.thumb }, { filter: 'actor' }));
+      PL.app.push(screens.person({ id: p.id, name: p.name, tagKey: p.tagKey, thumb: item.thumb || p.thumb }, { filter: 'actor' }));
       return;
     }
     PL.app.push(screens.details(item));

@@ -174,6 +174,21 @@ describe('touch screens in a browser (phone)', { skip: !RUN && 'set PLEXLITE_BRO
     await page.done();
   });
 
+  test('a person\'s page says who they are, whom they play, and what isn\'t in the library', async () => {
+    const page = await phone();
+    await page.evaluate(() => PL.plex.get('/hubs/search', { query: 'Cary Grant' }).then((mc) => PL.touch.openPerson(mc.Hub.find((h) => h.type === 'actor').Directory[0])));
+    const on = page.locator('.t-page:not([hidden])');
+    await on.locator('.t-shelf-title', { hasText: 'Not in your library' }).waitFor();
+    assert.match(await on.locator('.t-person-facts').textContent(), /Born 18 January 1904 in Bristol, England, UK · Died 29 November 1986 \(aged 82\)/);
+    assert.equal(await on.locator('.t-card', { hasText: 'Charade' }).locator('.t-card-role').textContent(), 'Peter Joshua');
+    await on.locator('.t-det-more').click();
+    assert.equal(await on.locator('.t-det-more').textContent(), 'Less');
+    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT, fullPage: true });
+    await on.locator('.t-card', { hasText: 'Notorious' }).click();
+    await page.locator('.toast', { hasText: 'Notorious isn\'t in your library' }).waitFor();
+    await page.done();
+  });
+
   test('coming back to Search with results doesn\'t bring up the keyboard (#31)', async () => {
     const page = await phone();
     await page.locator('.t-tab', { hasText: 'Search' }).click();

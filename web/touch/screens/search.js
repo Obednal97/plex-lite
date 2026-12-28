@@ -45,7 +45,7 @@
             if (!known.thumb && d.thumb) known.thumb = d.thumb;
             return;
           }
-          const p = { id: d.id, tag: d.tag, name: d.tag, thumb: d.thumb || null, filter: 'actor' };
+          const p = { id: d.id, tag: d.tag, name: d.tag, tagKey: d.tagKey, thumb: d.thumb || null, filter: 'actor' };
           seen['id:' + d.id] = p;
           seen['name:' + d.tag] = p;
           out.people.push(p);

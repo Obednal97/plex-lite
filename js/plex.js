@@ -5,6 +5,7 @@
 (function () {
   // dev tools (tools/demo/server.mjs) can point plex.tv calls at a local mock
   var PLEX_TV = (window.PL_DEV && window.PL_DEV.plexTv) || 'https://plex.tv';
+  var DISCOVER = (window.PL_DEV && window.PL_DEV.discover) || 'https://discover.provider.plex.tv';
   var VIDEO_TYPES = { movie: 1, show: 1, season: 1, episode: 1, mixed: 1, clip: 1 };
 
   var plex = PL.plex = {
@@ -67,6 +68,13 @@
   plex.tvRequest = function (method, path, params, token) {
     var url = withParams(PLEX_TV + path, merge(plex.commonParams(token === undefined ? plex.token : token), params));
     return PL.http(method, url, { timeout: 15000 });
+  };
+
+  // Plex's online catalogue: people's biographies and credits (js/person-data.js).
+  plex.discover = function (path) {
+    return PL.http('GET', withParams(DISCOVER + path, plex.commonParams(plex.token)), { timeout: 8000 }).then(function (res) {
+      return (res && res.MediaContainer) || {};
+    });
   };
 
   // strong: a long code for the app.plex.tv/auth page (web sign-in); otherwise the four-character

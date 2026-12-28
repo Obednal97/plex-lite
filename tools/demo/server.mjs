@@ -776,19 +776,25 @@ createServer(async (req, res) => {
   if (req.headers.host !== SELF || (origin && origin !== BASE)) return send(res, 403, '', 'text/plain');
   const url = new URL(req.url, BASE);
   let path;
+  let m;
   try { path = decodeURIComponent(url.pathname); } catch { return send(res, 400, '', 'text/plain'); }
   try {
     if (path === '/js/dev-config.js') {
       // ?signin on the page: start signed out, to see (and try) the plex.tv/link flow
       const signin = /[?&]signin\b/.test(req.headers.referer || '');
       const server = { name: SERVER_NAME, machineId: MACHINE_ID, uri: BASE, token: TOKEN, kind: 'lan-http' };
-      const dev = signin ? { clientId: 'demo-client', plexTv: `${BASE}/plextv` } : { token: TOKEN, clientId: 'demo-client', server, plexTv: `${BASE}/plextv` };
+      const online = { clientId: 'demo-client', plexTv: `${BASE}/plextv`, discover: `${BASE}/discover` };
+      const dev = signin ? online : { token: TOKEN, server, ...online };
       return send(res, 200, `window.PL_DEV = ${JSON.stringify(dev)};\n${DEMO_HOOKS}`, 'text/javascript');
     }
     if (path.startsWith('/api/v1/')) return seerrApi(req, res, path, url.search);
     if (path.startsWith('/seerr-service/') && req.method === 'POST') return seerrService(req, res, path.slice(15));
     if (HELPER && (path === '/helper' || path.startsWith('/helper/'))) return await HELPER.handle(req, res, path.slice(7) || '/', url.searchParams);
     if (PMS_PATH.test(path)) return pms(req, res, path, url.searchParams);
+    if ((m = /^\/discover\/library\/people\/([^/]+)(\/credits)?$/.exec(path))) {
+      const mc = m[2] ? model.credits(m[1]) : model.about(m[1]);
+      return mc ? send(res, 200, container(mc)) : send(res, 404, 'no such person', 'text/plain');
+    }
     if (path.startsWith('/plextv/')) return plextv(req, res, path.slice(7));
     const file = normalize(join(APP, path === '/' ? 'index.html' : path));
     if (!file.startsWith(APP) || file.includes('/tools/') || file.includes('/.git')) return send(res, 403, '', 'text/plain');

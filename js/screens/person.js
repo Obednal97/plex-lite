@@ -1,11 +1,12 @@
-// A person's page: their work across every library (Movies, TV Shows, ...), one shelf per library.
+// A person's page: who they are, their work across every library (one shelf per library) with the
+// character they play, then the titles that aren't in the libraries. The data: js/person-data.js.
 'use strict';
 
 (function () {
   var screens = PL.screens = PL.screens || {};
   var ui = PL.ui;
 
-  // person: {id, name, thumb, role?}; opts.filter: 'actor' (default) | 'director' | 'writer'
+  // person: {id, name, thumb, tagKey?}; opts.filter: 'actor' (default) | 'director' | 'writer'
   screens.person = function (person, opts) {
     opts = opts || {};
     var filter = opts.filter || 'actor';
@@ -14,7 +15,7 @@
     var alive = true;
     var visible = false;
 
-    var head = { skip: true, el: PL.el('div', 'person-head'), height: 300 };
+    var head = { skip: true, el: PL.el('div', 'person-head'), height: person.tagKey ? 400 : 300 };
     head.el.style.width = '1920px';
     var portrait = PL.el('div', 'person-portrait');
     if (person.thumb) {
@@ -30,12 +31,23 @@
     text.appendChild(PL.el('div', 'hero-title', person.name || ''));
     var summary = PL.el('div', 'hero-meta', 'Loading…');
     text.appendChild(summary);
+    var facts = PL.el('div', 'hero-meta person-facts');
+    text.appendChild(facts);
+    // the biography's first lines: Up from the titles reaches it, OK opens all of it
+    var bio = PL.el('div', 'person-bio');
+    bio.style.display = 'none';
+    text.appendChild(bio);
     head.el.appendChild(text);
-    head.setFocused = function () {};
-    head.key = function () { return false; };
+    head.setFocused = function (on) { bio.classList.toggle('focused', on); };
+    head.key = function (code) {
+      if (code !== PL.KEY.ENTER) return code === PL.KEY.OK_LONG;
+      PL.app.push(screens.textSheet(person.name || '', head.bio));
+      return true;
+    };
+    bio.addEventListener('click', function () { head.key(PL.KEY.ENTER); });
 
     var status = new ui.Status('grid-empty');
-    status.el.style.top = '420px';
+    status.el.style.top = head.height + 120 + 'px';
     var stack = new ui.VStack(el, {
       top: 40,
       keep: 2,
@@ -47,38 +59,33 @@
       if (item && visible) PL.app.backdrop.set(ui.ambient(ui.artPath(item)), 'ambient');
     }, 400);
 
-    // one request per video library; a person with nothing in a library gets no shelf there
-    var sections = (PL.app.sections || []).filter(function (s) { return s.type === 'movie' || s.type === 'show'; });
-    var params = function (s) {
-      var p = { type: s.type === 'show' ? 2 : 1, sort: 'originallyAvailableAt:desc', 'X-Plex-Container-Size': 200, excludeFields: 'summary' };
-      p[filter] = person.id;
-      return p;
-    };
+    var data = PL.person(person, filter);
+    data.about().then(function (a) {
+      if (!alive || !a) return;
+      facts.textContent = a.facts;
+      if (!a.summary) return;
+      head.bio = a.summary;
+      head.skip = false;
+      bio.appendChild(PL.el('div', 'person-bio-text', a.summary));
+      bio.style.display = '';
+    });
+
     var loadedAt = 0;
-    var shelves = {}; // section key -> its shelf
-    // again: coming back to the page; watch marks may have changed. The shelves keep their focus
-    // when the same libraries still have something.
+    var shelves = {}; // section key (or 'missing') -> its shelf
+    // The titles first, then again with characters and the rest of the career. again: coming back to
+    // the page (watch marks may have changed), drawn once.
     function load(again) {
       if (!again) summary.textContent = 'Loading…';
       loadedAt = Date.now();
-      Promise.all(sections.map(function (s) {
-        return PL.plex.get('/library/sections/' + s.key + '/all', params(s)).then(function (mc) {
-          return { section: s, items: mc.Metadata || [] };
-        }, function (err) { return { section: s, items: [], err: err }; });
-      })).then(function (results) {
-        if (!again || !alive) return render(results);
-        if (results.some(function (r) { return r.err; })) return; // a failed re-read keeps the page
-        var found = results.filter(function (r) { return r.items.length; });
-        var same = found.length === Object.keys(shelves).length &&
-          found.every(function (r) { return shelves[r.section.key]; });
-        if (!same) return render(results);
-        found.forEach(function (r) { shelves[r.section.key].replaceItems(r.items, r.items.length); });
+      data.titles().then(function (results) {
+        if (again && results.some(function (r) { return r.err; })) return; // a failed re-read keeps the page
+        if (!again && results.some(function (r) { return r.items.length; })) render(results, []);
+        return data.career(results).then(function (work) { render(work.results, work.missing); });
       });
     }
 
-    function render(results) {
+    function render(results, missing) {
       if (!alive) return;
-      shelves = {};
       var found = results.filter(function (r) { return r.items.length; });
       var failed = results.filter(function (r) { return r.err; })[0];
       // "15 movies · 1 show"
@@ -87,28 +94,45 @@
         var noun = r.section.type === 'show' ? (n === 1 ? 'show' : 'shows') : (n === 1 ? 'movie' : 'movies');
         return n + ' ' + noun;
       }).join(' · ');
-      if (!found.length) {
+      if (!found.length && !missing.length) {
+        shelves = {};
         // a library that didn't answer may hold their work: that is an error, not "nothing"
         if (failed) status.error(failed.err, load);
         else status.set('Nothing with ' + (person.name || 'this person') + ' in your libraries');
         stack.setZones([head], 0);
         return;
       }
+      if (!found.length) summary.textContent = 'Nothing in your libraries';
       status.hide();
-      var zones = [head].concat(found.map(function (r) {
-        return (shelves[r.section.key] = new ui.Shelf({
-          title: r.section.title,
-          items: r.items,
-          kind: 'poster',
-          shadow: shadow,
-          onFocusItem: ambient,
-          onSelect: function (item) { PL.app.push(screens.details(item)); },
-        }));
-      }));
-      stack.setZones(zones, 1);
-      stack.enter();
+      // shelves already there keep their cards and focus
+      var fresh = !Object.keys(shelves).length;
+      var at = stack.current();
+      var was = shelves;
+      shelves = {};
+      function shelf(key, title, items, gone) {
+        var s = shelves[key] = was[key];
+        if (s) s.replaceItems(items, items.length);
+        else {
+          s = shelves[key] = new ui.Shelf({
+            title: title,
+            items: items,
+            kind: 'poster',
+            shadow: shadow,
+            onFocusItem: ambient,
+            onSelect: gone ? function (item) { PL.toast(item.title + ' isn\'t in your library'); } :
+              function (item) { PL.app.push(screens.details(item)); },
+            onLongPress: gone && function () { return true; },
+          });
+          s.height += 30; // the character's line
+        }
+        return s;
+      }
+      var zones = [head].concat(found.map(function (r) { return shelf(r.section.key, r.section.title, r.items); }));
+      if (missing.length) zones.push(shelf('missing', 'Not in your library', missing, true));
+      stack.setZones(zones, fresh ? 1 : Math.max(zones.indexOf(at), head.skip ? 1 : 0));
+      if (fresh) stack.enter();
       if (visible) stack.focus(true);
-      ambient(found[0].items[0]);
+      if (fresh) ambient(zones[1].items[0]);
     }
     load();
 

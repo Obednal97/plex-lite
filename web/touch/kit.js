@@ -192,6 +192,7 @@
       n.appendChild(h('span.t-card-title', { text: P.itemTitle(item) || '' }));
       const sub = item.type === 'episode' ? PL.fmt.episode(item) : P.itemSubtitle(item);
       if (sub) n.appendChild(h('span.t-card-sub', { text: sub }));
+      if (item.role) n.appendChild(h('span.t-card-sub.t-card-role', { text: item.role }));
     }
     wire(n, item, opts);
     return n;
@@ -227,6 +228,24 @@
     if (p.role) n.appendChild(h('span.t-card-sub', { text: p.role }));
     n.addEventListener('click', () => (opts.onSelect || ((x) => T.openPerson(x)))(p));
     return n;
+  };
+
+  // A long text (a synopsis, a biography): three lines, "More" opens it. measure() once it is laid out.
+  ui.synopsis = (text) => {
+    const box = h('div.t-det-sum');
+    const p = h('p.t-det-sumtext', { text });
+    const more = h('button.t-det-more', { type: 'button', text: 'More', hidden: true });
+    more.addEventListener('click', () => {
+      const open = box.classList.toggle('t-open');
+      more.textContent = open ? 'Less' : 'More';
+    });
+    box.appendChild(p);
+    box.appendChild(more);
+    box.measure = () => {
+      if (box.classList.contains('t-open')) return;
+      more.hidden = !(p.scrollHeight > p.clientHeight + 2);
+    };
+    return box;
   };
 
   // ---- Shelves: a heading, then cards that scroll sideways (natively) --------------------------------

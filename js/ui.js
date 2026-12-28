@@ -187,6 +187,7 @@
     } else {
       meta.appendChild(PL.el('div', 'card-title', kind === 'season' ? item.title : ui.itemTitle(item)));
       meta.appendChild(PL.el('div', 'card-sub', kind === 'season' ? (item.leafCount ? item.leafCount + ' episodes' : '') : ui.itemSubtitle(item)));
+      if (item.role) meta.appendChild(PL.el('div', 'card-sub card-role', item.role)); // a person's page
     }
     card.appendChild(meta);
     return card;
@@ -284,10 +285,10 @@
     }
   };
 
-  // a card can stay when it shows the same title with the same watch state
+  // a card can stay when it shows the same title with the same watch state (and character)
   function sameCard(a, b) {
     return !!a && !!b && a.ratingKey != null && a.ratingKey === b.ratingKey &&
-      a.viewOffset === b.viewOffset && a.viewCount === b.viewCount && a.viewedLeafCount === b.viewedLeafCount;
+      a.viewOffset === b.viewOffset && a.viewCount === b.viewCount && a.viewedLeafCount === b.viewedLeafCount && a.role === b.role;
   }
 
   // ---- Shelf: a virtualised horizontal row ---------------------------------------------------

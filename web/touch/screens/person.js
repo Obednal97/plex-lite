@@ -1,7 +1,7 @@
 // A person's page on a phone or tablet: their round photo and name over a soft glow of their work,
-// then what Plex has with them, one poster grid per library (Movies, TV Shows...), newest first. As
-// the TV's js/screens/person.js: one request per video library, filtered by actor, director or writer.
-// person: a Plex tag {id, tag, role, thumb, filter} (Role / Director / Writer, or a search result).
+// who they are, then one poster grid per library (Movies, TV Shows...), newest first, with the character
+// they play, then what isn't in the libraries. The data: js/person-data.js, as on the TV.
+// person: a Plex tag {id, tag, tagKey, role, thumb, filter} (Role / Director / Writer, or a search result).
 // Web build only; modern JS (the TV never loads web/touch/).
 'use strict';
 
@@ -39,7 +39,20 @@
     const body = h('div.t-person-body', null, ui.spinner());
     page.el.appendChild(body);
 
-    // quiet: again in place (a watched mark, back from a title or the player), no spinner
+    const data = PL.person({ id, tagKey: person.tagKey }, filter);
+    let bio = null;
+    data.about().then((a) => {
+      if (!alive || !a) return;
+      if (a.facts) who.appendChild(h('div.t-person-facts', { text: a.facts }));
+      if (!a.summary) return;
+      bio = ui.synopsis(a.summary);
+      bio.classList.add('t-person-bio');
+      page.el.insertBefore(bio, body);
+      bio.measure();
+    });
+
+    // The titles first, then again with characters and the rest of the career. quiet: again in place
+    // (a watched mark, back from a title or the player), no spinner, drawn once.
     function load(quiet) {
       const g = ++gen;
       if (!quiet) body.replaceChildren(ui.spinner());
@@ -48,42 +61,46 @@
         body.replaceChildren(ui.empty('Nothing with ' + (name || 'this person') + ' in your libraries'));
         return;
       }
-      const params = (s) => {
-        const p = { type: s.type === 'show' ? 2 : 1, sort: 'originallyAvailableAt:desc', 'X-Plex-Container-Size': 200, excludeFields: 'summary' };
-        p[filter] = id;
-        return p;
-      };
-      let failed = 0;
-      Promise.all(sections.map((s) => PL.plex.get('/library/sections/' + s.key + '/all', params(s))
-        .then((mc) => ({ section: s, items: mc.Metadata || [] }), (err) => { failed++; return { section: s, items: [], err }; })))
-        .then((results) => {
-          // (a quiet reload that failed keeps what is on screen)
-          if (!alive || g !== gen || (quiet && failed)) return;
-          const found = results.filter((r) => r.items.length);
-          const what = D.personSummary(results);
-          const role = filter === 'director' ? 'Director' : filter === 'writer' ? 'Writer' : '';
-          summary.textContent = [role, what].filter(Boolean).join(' · ');
-          if (!found.length) {
-            const err = failed === results.length ? results[0].err : null;
-            body.replaceChildren(ui.empty(err ? PL.errorMessage(err) : 'Nothing with ' + (name || 'this person') + ' in your libraries'));
-            if (err) body.appendChild(ui.button({ label: 'Try again', action: () => load() }));
-            return;
-          }
-          const first = found[0].items[0];
-          const art = first && P.artPath(first);
-          if (art && !glow.firstChild) glow.replaceChildren(ui.img(P.ambient(art), null, true));
-          body.replaceChildren(...found.map((r) => {
-            const sec = h('section.t-person-sec');
-            const hd = h('div.t-shelf-head');
-            hd.appendChild(h('h2.t-shelf-title', { text: r.section.title }));
-            hd.appendChild(h('span.t-person-count', { text: String(r.items.length) }));
-            sec.appendChild(hd);
-            const grid = h('div.t-grid.t-person-grid');
-            r.items.forEach((it) => grid.appendChild(ui.poster(it, { caption: true, onChange: () => load(true) })));
-            sec.appendChild(grid);
-            return sec;
-          }));
-        });
+      data.titles().then((results) => {
+        // (a quiet reload that failed keeps what is on screen)
+        if (!alive || g !== gen || (quiet && results.some((r) => r.err))) return null;
+        if (!quiet && results.some((r) => r.items.length)) render(results, []);
+        return data.career(results).then((work) => { if (alive && g === gen) render(work.results, work.missing); });
+      });
+    }
+
+    function section(title, items, opts) {
+      const sec = h('section.t-person-sec');
+      const hd = h('div.t-shelf-head');
+      hd.appendChild(h('h2.t-shelf-title', { text: title }));
+      hd.appendChild(h('span.t-person-count', { text: String(items.length) }));
+      sec.appendChild(hd);
+      const grid = h('div.t-grid.t-person-grid');
+      items.forEach((it) => grid.appendChild(ui.poster(it, Object.assign({ caption: true }, opts))));
+      sec.appendChild(grid);
+      return sec;
+    }
+
+    function render(results, missing) {
+      const found = results.filter((r) => r.items.length);
+      const what = D.personSummary(results) || (missing.length ? 'Nothing in your libraries' : '');
+      const role = filter === 'director' ? 'Director' : filter === 'writer' ? 'Writer' : '';
+      summary.textContent = [role, what].filter(Boolean).join(' · ');
+      if (!found.length && !missing.length) {
+        const err = results.every((r) => r.err) ? results[0].err : null;
+        body.replaceChildren(ui.empty(err ? PL.errorMessage(err) : 'Nothing with ' + (name || 'this person') + ' in your libraries'));
+        if (err) body.appendChild(ui.button({ label: 'Try again', action: () => load() }));
+        return;
+      }
+      const first = (found[0] ? found[0].items : missing)[0];
+      const art = P.artPath(first);
+      if (art && !glow.firstChild) glow.replaceChildren(ui.img(P.ambient(art), null, true));
+      const secs = found.map((r) => section(r.section.title, r.items, { onChange: () => load(true) }));
+      if (missing.length) {
+        const tell = (it) => T.toast(it.title + ' isn\'t in your library');
+        secs.push(section('Not in your library', missing, { onSelect: tell, onHold: tell }));
+      }
+      body.replaceChildren(...secs);
     }
 
     const onScroll = () => {

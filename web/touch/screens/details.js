@@ -110,13 +110,13 @@
     return !!(part && (part.Stream || []).some((s) => s.streamType === 2 || s.streamType === 3));
   }
 
-  // Cast first, then directors and writers, as person tags {id, tag, role, thumb, filter}.
+  // Cast first, then directors and writers, as person tags {id, tag, tagKey, role, thumb, filter}.
   const MAX_CAST = 30;
   function people(full) {
     const out = [];
-    ((full && full.Role) || []).slice(0, MAX_CAST).forEach((r) => out.push({ id: r.id, tag: r.tag, role: r.role || '', thumb: r.thumb, filter: 'actor' }));
-    ((full && full.Director) || []).forEach((d) => out.push({ id: d.id, tag: d.tag, role: 'Director', thumb: d.thumb, filter: 'director' }));
-    ((full && full.Writer) || []).slice(0, 3).forEach((w) => out.push({ id: w.id, tag: w.tag, role: 'Writer', thumb: w.thumb, filter: 'writer' }));
+    ((full && full.Role) || []).slice(0, MAX_CAST).forEach((r) => out.push({ id: r.id, tag: r.tag, tagKey: r.tagKey, role: r.role || '', thumb: r.thumb, filter: 'actor' }));
+    ((full && full.Director) || []).forEach((d) => out.push({ id: d.id, tag: d.tag, tagKey: d.tagKey, role: 'Director', thumb: d.thumb, filter: 'director' }));
+    ((full && full.Writer) || []).slice(0, 3).forEach((w) => out.push({ id: w.id, tag: w.tag, tagKey: w.tagKey, role: 'Writer', thumb: w.thumb, filter: 'writer' }));
     return out.filter((p) => p.id != null && p.tag);
   }
 
@@ -441,25 +441,6 @@
       T.menu(sub, () => reload(), { onDetails: true });
     }
 
-    // ---- The synopsis: three lines, "More" opens it ------------------------------------------------------
-
-    function synopsis(text) {
-      const box = h('div.t-det-sum');
-      const p = h('p.t-det-sumtext', { text });
-      const more = h('button.t-det-more', { type: 'button', text: 'More', hidden: true });
-      more.addEventListener('click', () => {
-        const open = box.classList.toggle('t-open');
-        more.textContent = open ? 'Less' : 'More';
-      });
-      box.appendChild(p);
-      box.appendChild(more);
-      box.measure = () => {
-        if (box.classList.contains('t-open')) return;
-        more.hidden = !(p.scrollHeight > p.clientHeight + 2);
-      };
-      return box;
-    }
-
     // ---- Episodes: a season picker and rows -------------------------------------------------------------
 
     const currentEps = () => (st.seasons && st.seasons[st.seasonIdx] ? st.eps[st.seasons[st.seasonIdx].ratingKey] || [] : []);
@@ -627,7 +608,7 @@
       const summary = (st.type === 'season' && sub && sub.summary) || f.summary;
       let sumBox = null;
       if (summary) {
-        sumBox = synopsis(summary);
+        sumBox = ui.synopsis(summary);
         kids.push(sumBox);
       }
       main.replaceChildren(...kids);

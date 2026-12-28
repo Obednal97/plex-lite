@@ -167,6 +167,36 @@
     };
   };
 
+  // ---- Text sheet: a heading and a long text; Up and Down scroll it ------------------------------
+
+  screens.textSheet = function (heading, text) {
+    var el = PL.el('div', 'sheet-host');
+    var scrim = PL.el('div', 'sheet-scrim');
+    var sheet = PL.el('div', 'sheet text-sheet sheet-enter');
+    sheet.appendChild(PL.el('div', 'sheet-heading', heading));
+    var view = PL.el('div', 'text-sheet-view');
+    var body = PL.el('div', 'text-sheet-body', text);
+    view.appendChild(body);
+    sheet.appendChild(view);
+    el.appendChild(scrim);
+    el.appendChild(sheet);
+    var y = 0;
+    scrim.addEventListener('click', function () { PL.app.pop(); });
+    return {
+      el: el,
+      overlay: true,
+      vertical: true,
+      show: function () { requestAnimationFrame(function () { sheet.classList.remove('sheet-enter'); }); },
+      key: function (code) {
+        if (code === K.UP || code === K.DOWN) {
+          y = PL.clamp(y + (code === K.DOWN ? 200 : -200), 0, Math.max(0, body.offsetHeight - view.offsetHeight));
+          PL.translate(body, 0, -y);
+        } else if (code === K.ENTER || PL.isBack(code)) PL.app.pop();
+        return true;
+      },
+    };
+  };
+
   // ---- Glass sheet -----------------------------------------------------------------------------
 
   // sections: [{heading, rows: [{label, sub, checked, action}]}]. Pushed as an overlay screen.

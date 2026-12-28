@@ -1524,6 +1524,27 @@
    "licenceNote": "NASA Science works: public domain or CC BY 3.0 (ScienceAtNASA), as listed per file below."
   }
  ],
+ "careers": {
+  "cary-grant": {
+   "about": {
+    "title": "Cary Grant",
+    "knownFor": "Acting",
+    "bornAt": "1904-01-18",
+    "diedAt": "1986-11-29",
+    "birthPlace": "Bristol, England, UK",
+    "summary": "Cary Grant, born Archibald Leach, was an English and American actor. He joined a troupe of acrobats as a boy, toured America with them and stayed on to work in vaudeville and on Broadway before Hollywood signed him in the early 1930s.\n\nHis light touch made him the leading man of the screwball comedies of the late 1930s and early 1940s, and Alfred Hitchcock cast him in four films, using the same charm to unsettle an audience.\n\nHe retired from the screen in 1966 and was given an honorary Academy Award in 1970."
+   },
+   "credits": [
+    { "title": "North by Northwest", "year": 1959, "role": "Roger Thornhill" },
+    { "title": "An Affair to Remember", "year": 1957, "role": "Nickie Ferrante" },
+    { "title": "To Catch a Thief", "year": 1955, "role": "John Robie" },
+    { "title": "Notorious", "year": 1946, "role": "T.R. Devlin" },
+    { "title": "Arsenic and Old Lace", "year": 1944, "role": "Mortimer Brewster" },
+    { "title": "The Philadelphia Story", "year": 1940, "role": "C.K. Dexter Haven" },
+    { "title": "Bringing Up Baby", "year": 1938, "role": "David Huxley" }
+   ]
+  }
+ },
  "people": {
   "Cary Grant": "person-cary-grant",
   "Audrey Hepburn": "person-audrey-hepburn",
