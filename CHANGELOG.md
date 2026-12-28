@@ -11,6 +11,13 @@ releases are fixes only.
 
 ### Added
 
+- **Home server helper: a poor-quality report keeps the file.** Poor video quality, wrong audio
+  language, out of sync and burned-in subtitles no longer delete the copy first. The helper searches,
+  grabs a better copy (poor quality) or another one at least as good (the rest), blocklists the old
+  release, and resolves the report once Sonarr or Radarr has swapped the new file in. If nothing
+  suitable is available it says so and changes nothing; if the new copy never arrives or won't import
+  it says that too. Wrong film/episode and corrupt still delete first. `KEEP_FILE=0` brings back the
+  old behaviour. See docs/HELPER.md → Keeping the file.
 - **A person's page says who they are**: biography (on the TV, Up then OK opens all of it), date and
   place of birth, and death, from Plex's online catalogue. Every title shows the character they play,
   shows they only guest-starred in are listed too, and a last row has the rest of their career that

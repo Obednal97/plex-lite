@@ -5,6 +5,7 @@ import {
   basename, EVENT, episodes, isEvent, movieByTmdb, queue, rootFolders, seriesByTvdb, underRoot,
 } from './arr.mjs';
 import { HttpError, UpstreamError } from './http.mjs';
+import { currentCopy, pickRelease } from './replace.mjs';
 
 const DAY = 24 * 3600 * 1000;
 // an import record belongs to the current file only if it was written when the file was added
@@ -27,6 +28,9 @@ export const REASONS = {
 // Seerr's own issue types, for issues made in Seerr's web UI (no plexlite: line). A "Subtitles"
 // issue there is treated as subtitles missing (Bazarr, nothing deleted): deletes only when sure.
 const FROM_TYPE = { 1: 'video-quality', 2: 'audio-language', 3: 'subs-missing', 4: 'other' };
+// The current copy is still watchable: keep it until a replacement has imported (KEEP_FILE=1).
+// wrong-item and corrupt (and other, with OTHER_ACTION=regrab) still delete first.
+export const KEEP_REASONS = new Set(['video-quality', 'audio-language', 'out-of-sync', 'subs-burned', 'subtitles']);
 
 // "plexlite: reason=…; scope=…; season=1; …" → {reason, scope, season, episode, plex, file, versions}
 export function parseTail(message) {
@@ -69,6 +73,11 @@ function interruptedText(r) {
     case 'searching': return `${pre} after blocklisting ${rel} and deleting the file, before the search started: search for it in ${arr}. Left for a person.`;
     case 'searched': return `${pre} after blocklisting ${rel}, deleting the file and starting a search: check ${arr} → Queue. Left for a person.`;
     case 'subtitles': return `${pre} while Bazarr was searching for subtitles. Left for a person.`;
+    case 'releases': return `${pre} while looking for a replacement, before changing anything. Left for a person: report it again if it's still wrong.`;
+    case 'grabbing': return `${pre} while asking ${arr} to download \`${r.replacement || 'a replacement'}\`: check ${arr} → Queue. The current file wasn't touched. Left for a person.`;
+    case 'grabbed':
+    case 'replace-blocklisting': return `${pre} after starting the download of \`${r.replacement || 'a replacement'}\`, while blocklisting ${rel}: check ${arr}'s blocklist. The current file wasn't touched; ` +
+      'the new copy still replaces it when it finishes.';
     default: return `${pre} while looking at this report, before changing anything. Left for a person: report it again if it's still wrong.`;
   }
 }
@@ -193,6 +202,7 @@ export function makeReports({ cfg, svc, state, plex, subs, now, log, isPaused })
         return done('manual');
       }
       if (reason === 'subs-missing') return done(...(await subtitleFlow(ctx)));
+      if (cfg.keepFile && KEEP_REASONS.has(reason)) return done(...(await replaceFlow(ctx)));
       return done(...(await regrabFlow(ctx)));
     } catch (e) {
       // viewers read Seerr comments: the detail goes to the log only
@@ -289,13 +299,14 @@ export function makeReports({ cfg, svc, state, plex, subs, now, log, isPaused })
   }
 
   // ---------------------------------------------------------------------------------------------
-  // Blocklist → delete → search
-  async function regrabFlow(ctx) {
+  // What both re-grab flows check first: the instance, the limits, and the plan (which file, which
+  // grab). Returns {arr, titleKey, itemKey, plan} or {stop: [outcome]}.
+  async function prepare(ctx) {
     const { id, dry, media, scope, season, episode, reason, userId } = ctx;
     const arr = scope === 'movie' ? svc.radarr : svc.sonarr;
     if (!arr) {
       await comment(id, `Not fixed automatically: ${scope === 'movie' ? 'Radarr' : 'Sonarr'} isn't set up on the helper. Left for a person.`, dry);
-      return ['unavailable'];
+      return { stop: ['unavailable'] };
     }
     const tvdbId = scope === 'movie' ? 0 : await tvdbFor(media);
     const titleKey = scope === 'movie' ? `movie:${media.tmdbId}` : `tv:${tvdbId}:s${season}`;
@@ -304,7 +315,7 @@ export function makeReports({ cfg, svc, state, plex, subs, now, log, isPaused })
     if (reason === 'wrong-item' && state.priorReports('wrong-item', itemKey).length) {
       await comment(id, 'Not fixed automatically: this is the second "wrong film/episode" report for it within 7 days, which usually means a numbering or mapping problem in ' +
         `${scope === 'movie' ? 'Radarr' : 'Sonarr'}. Left for a person.`, dry);
-      return ['repeat_wrong_item'];
+      return { stop: ['repeat_wrong_item'] };
     }
     const counts = state.regrabCounts(Number(userId), titleKey);
     const over = counts.user24h >= cfg.limitPerUser24h ? `${cfg.limitPerUser24h} automatic fixes per person per day`
@@ -312,7 +323,7 @@ export function makeReports({ cfg, svc, state, plex, subs, now, log, isPaused })
         : counts.title7d >= cfg.limitPerTitle7d ? `${cfg.limitPerTitle7d} automatic fixes per title per week` : null;
     if (over) {
       await comment(id, `Not fixed automatically: limit reached (${over}). Left for a person.`, dry);
-      return ['limit'];
+      return { stop: ['limit'] };
     }
 
     // an older report (backfill) is acted on only when it names the file Plex played, and it is
@@ -320,14 +331,24 @@ export function makeReports({ cfg, svc, state, plex, subs, now, log, isPaused })
     if (ctx.source === 'backfill' && scope !== 'season' && !ctx.tail.file) {
       await comment(id, 'Not fixed automatically: this older report doesn\'t say which file Plex played, so the helper can\'t be sure it\'s the file ' +
         `${scope === 'movie' ? 'Radarr' : 'Sonarr'} has now. Nothing was changed; left for a person.`, dry);
-      return ['ambiguous'];
+      return { stop: ['ambiguous'] };
     }
     const plan = scope === 'movie' ? await planRadarr(ctx) : await planSonarr(ctx, tvdbId);
     if (!plan.ok) {
       log(`issue #${id}: stopped: ${plan.why}`);
       await comment(id, `Not fixed automatically: ${plan.why}. Nothing was changed; left for a person.`, dry);
-      return ['ambiguous'];
+      return { stop: ['ambiguous'] };
     }
+    return { arr, titleKey, itemKey, plan };
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Blocklist → delete → search
+  async function regrabFlow(ctx) {
+    const { id, dry, scope, season, reason, userId } = ctx;
+    const prep = await prepare(ctx);
+    if (prep.stop) return prep.stop;
+    const { arr, titleKey, itemKey, plan } = prep;
     const releases = plan.grabs.map((g) => `\`${g.release}\``).join(', ');
     const fileNames = plan.files.map((f) => `\`${basename(f.relativePath)}\``).join(', ');
     const searchWhat = plan.seasonSearch ? `a season search for Season ${season}` : 'a search for a new copy';
@@ -414,6 +435,196 @@ export function makeReports({ cfg, svc, state, plex, subs, now, log, isPaused })
     return ['fixed'];
   }
 
+  // ---------------------------------------------------------------------------------------------
+  // Keep the file → interactive search → grab a better (poor quality) or no worse (the rest) release
+  // → blocklist the old one. Nothing is deleted: Sonarr/Radarr swap the file when the new copy
+  // imports, and watch() resolves the report then (or leaves it for a person if it never does).
+  async function replaceFlow(ctx) {
+    const { id, dry, scope, season, reason, userId } = ctx;
+    ctx.keep = true;
+    const prep = await prepare(ctx);
+    if (prep.stop) return prep.stop;
+    const { arr, titleKey, itemKey, plan } = prep;
+    const arrName = scope === 'movie' ? 'Radarr' : 'Sonarr';
+    if (scope === 'episode' && plan.episodeIds.length > 1) {
+      await comment(id, `Not fixed automatically: this episode's file also holds ${plan.episodeIds.length - 1} other episode(s), so a single-episode copy can't replace it. ` +
+        'Nothing was changed; left for a person.', dry);
+      return ['ambiguous'];
+    }
+    // the files with their quality and custom format score (Radarr's /movie leaves the score out)
+    let files = plan.files;
+    if (scope === 'movie') {
+      const list = await arr.get('/moviefile', { movieId: plan.movieId });
+      files = [(Array.isArray(list) ? list : []).find((f) => f.id === plan.files[0].id) || plan.files[0]];
+    }
+    const profile = ctx.profileId ? await arr.get(`/qualityprofile/${ctx.profileId}`) : null;
+    if (!profile || !Array.isArray(profile.items)) {
+      await comment(id, `Not fixed automatically: the title's quality profile in ${arrName} couldn't be read. Nothing was changed; left for a person.`, dry);
+      return ['ambiguous'];
+    }
+    if (!dry) state.setStep(id, false, 'releases');
+    const query = scope === 'movie' ? { movieId: plan.movieId }
+      : scope === 'episode' ? { episodeId: plan.episodeIds[0] } : { seriesId: plan.seriesId, seasonNumber: season };
+    // an interactive search asks every indexer: much slower than an ordinary call
+    const releases = await arr.get('/release', query, { timeout: cfg.releaseSearchSeconds * 1000 });
+    const current = currentCopy(profile, files);
+    // not this release again, under any indexer's spelling of its name
+    const exclude = [...plan.grabs.map((g) => g.release), ...files.map((f) => f.sceneName || basename(f.originalFilePath || ''))].filter(Boolean);
+    const pick = pickRelease({ reason, releases, profile, current, exclude, scope, language: ctx.language });
+    log(`issue #${id}: current ${current.name}; ${pick.release ? `picked ${pick.release.title} (${pick.quality}, indexer ${pick.release.indexerId})` : `nothing to grab: ${pick.why}`}`);
+    if (!pick.release) {
+      await comment(id, `Not fixed automatically: kept your current copy (${current.name}), because ` +
+        `${reason === 'video-quality' ? 'no better copy' : 'no other copy at least as good'} is available right now (${pick.why}). Nothing was changed; left for a person.`, dry);
+      return ['no_better'];
+    }
+    const rel = pick.release;
+    const gb = Number(rel.size) > 0 ? `, ${(Number(rel.size) / 2 ** 30).toFixed(1)} GB` : '';
+    const what = `\`${rel.title}\` (${pick.quality}${gb})`;
+    const old = ticks(plan.grabs.map((g) => g.release));
+    if (dry) {
+      await comment(id, `would keep the current file (${current.name}) and download ${what} to replace it${plan.grabs.length ? `, and blocklist ${old}` : ''}.` +
+        `${plan.historyNote ? ` Nothing to blocklist for ${plan.grabs.length ? 'some files' : 'it'}: ${plan.historyNote}.` : ''}`, true);
+      return ['dry_run', { plan, pick: rel.title }];
+    }
+
+    const gate = stopping ? 'stopping' : isPaused() ? 'paused' : null;
+    if (gate) {
+      log(`issue #${id}: ${gate} before any change; left for later`);
+      state.unmarkHandled(id, false);
+      return [gate];
+    }
+    state.recordRegrab(Number(userId), titleKey, id);
+    const earlierLanguage = reason === 'audio-language' ? state.priorReports('audio-language', titleKey).length : 0;
+    state.recordReport(reason, itemKey, id);
+    if (reason === 'audio-language' && itemKey !== titleKey) state.recordReport(reason, titleKey, id);
+
+    state.setStep(id, false, 'grabbing', { arr: arrName, replacement: rel.title, releases: plan.grabs.map((g) => g.release) });
+    try {
+      await arr.post('/release', { guid: rel.guid, indexerId: rel.indexerId }, { timeout: cfg.releaseSearchSeconds * 1000 });
+    } catch (e) {
+      log(`issue #${id}: grabbing ${rel.title} failed: ${e.message}`);
+      await comment(id, `Not fixed automatically: ${arrName} couldn't start the download of ${what} (${SEE_LOG}). The current file wasn't touched; left for a person.`, false);
+      return ['error'];
+    }
+    state.setStep(id, false, 'grabbed');
+    state.addPending({
+      id, arr: scope === 'movie' ? 'radarr' : 'sonarr', movieId: plan.movieId || null, seriesId: plan.seriesId || null, season,
+      episodeIds: plan.episodeIds || [], oldFileIds: files.map((f) => f.id), replacement: rel.title, quality: pick.quality, at: now(),
+    });
+    // after the grab: "mark as failed" makes Sonarr/Radarr search again, and that search now sees
+    // the replacement in the queue instead of grabbing a second copy
+    state.setStep(id, false, 'replace-blocklisting');
+    const blocklisted = [];
+    const notBlocklisted = [];
+    for (const g of plan.grabs) {
+      try {
+        await arr.post(`/history/failed/${g.grabbedId}`);
+        blocklisted.push(g.release);
+      } catch (e) {
+        log(`issue #${id}: blocklisting grab ${g.grabbedId} failed: ${e.message}`);
+        notBlocklisted.push(g.release);
+      }
+    }
+    let text = `Kept your current copy for now and started downloading ${what}` +
+      `${blocklisted.length ? `; blocklisted ${ticks(blocklisted)}` : ''}. ${arrName} swaps it in when it finishes (it shows in Plex Lite → Downloading), ` +
+      'and this report is closed then.';
+    if (plan.historyNote) text += ` ${plan.grabs.length ? 'Not everything' : 'Nothing'} could be blocklisted: ${plan.historyNote}.`;
+    if (notBlocklisted.length) text += ` Blocklisting ${ticks(notBlocklisted)} failed (${SEE_LOG}), so it could come back later.`;
+    if (earlierLanguage) text += ' This title was reported for the wrong language before: if every release is in that language, the next copy may be too.';
+    await comment(id, text, false);
+    log(`issue #${id}: replacing`);
+    return ['replacing'];
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Replacements under way (every REPLACE_CHECK_MINUTES, and on start): resolved once the new file
+  // is in; left for a person, with a comment, when the download sticks in the queue, disappears, or
+  // takes longer than REPLACE_WAIT_HOURS. A report a person closed meanwhile is just dropped.
+  const STUCK = new Set(['importBlocked', 'failedPending', 'failed', 'ignored']);
+  let watching = false;
+  async function watch() {
+    if (watching || stopping || !svc.seerr) return [];
+    watching = true;
+    const out = [];
+    try {
+      for (const p of state.pending()) {
+        if (stopping) break;
+        try {
+          const r = await checkPending(p);
+          if (r) out.push({ id: p.id, outcome: r });
+        } catch (e) { log(`issue #${p.id}: replacement check failed: ${e.message}`); }
+      }
+    } finally { watching = false; }
+    return out;
+  }
+
+  async function checkPending(p) {
+    const arr = svc[p.arr];
+    if (!arr) return null;
+    const name = p.arr === 'radarr' ? 'Radarr' : 'Sonarr';
+    const finish = async (outcome, text, fixed) => {
+      if (text && !(await comment(p.id, text, false))) return null; // try again next time
+      if (fixed) await resolve(p.id);
+      state.removePending(p.id);
+      state.setOutcome(p.id, false, outcome);
+      log(`issue #${p.id}: ${outcome}`);
+      return outcome;
+    };
+    let issue;
+    try { issue = await svc.seerr.get(`/issue/${p.id}`); } catch (e) {
+      if (e.status === 404) return finish('replace_dropped');
+      throw e;
+    }
+    if (Number(issue.status) !== 1) return finish('replace_dropped');
+
+    // the files now
+    let total = 1;
+    let replaced = 0;
+    let newName = null;
+    if (p.arr === 'radarr') {
+      const m = await arr.get(`/movie/${p.movieId}`);
+      if (m && m.hasFile && m.movieFile && m.movieFile.id && !p.oldFileIds.includes(m.movieFile.id)) { replaced = 1; newName = basename(m.movieFile.relativePath); }
+    } else {
+      const mine = (await episodes(arr, p.seriesId, p.season)).filter((e) => p.episodeIds.includes(e.id));
+      total = mine.length || p.episodeIds.length;
+      const fresh = mine.filter((e) => e.hasFile && e.episodeFileId && !p.oldFileIds.includes(e.episodeFileId));
+      replaced = fresh.length;
+      if (replaced && total === 1) {
+        const f = (await arr.get('/episodefile', { seriesId: p.seriesId }) || []).find((x) => x.id === fresh[0].episodeFileId);
+        newName = f ? basename(f.relativePath) : null;
+      }
+    }
+    if (total && replaced === total) {
+      return finish('replaced', `Fixed automatically: ${total > 1 ? `all ${total} episodes now have the new copy` : `the file is now ${newName ? `\`${newName}\`` : 'the new copy'}`}` +
+        ` (from \`${p.replacement}\`, ${p.quality}). If it's still wrong, report it again.`, true);
+    }
+    const partly = replaced ? ` ${replaced} of ${total} episodes were replaced.` : '';
+    if (now() - p.at > cfg.replaceWaitHours * 3600000) {
+      return finish('replace_timeout', `Not fixed automatically: the new copy \`${p.replacement}\` still hadn't replaced the file after ${cfg.replaceWaitHours} hours.${partly} ` +
+        `Your current copy is still there. Left for a person: ${name} → Activity → Queue.`);
+    }
+    const q = await queue(arr, p.arr === 'radarr' ? { movieIds: p.movieId } : { seriesIds: p.seriesId });
+    const mineQ = q.filter((x) => (p.arr === 'radarr' ? x.movieId === p.movieId : p.episodeIds.includes(x.episodeId)));
+    const stuck = mineQ.find((x) => STUCK.has(x.trackedDownloadState));
+    if (stuck) {
+      // seen twice in a row: a blocked import isn't a moment's state between two checks
+      if (!p.stuckSeen) { state.updatePending(p.id, { stuckSeen: true }); return null; }
+      const msgs = [stuck.errorMessage, ...(stuck.statusMessages || []).flatMap((s) => (s && s.messages) || [])].filter(Boolean);
+      const why = msgs.length ? ` (${name} says: ${[...new Set(msgs)].join('; ').slice(0, 300)})` : '';
+      return finish('replace_blocked', `Not fixed automatically: the new copy \`${stuck.title || p.replacement}\` downloaded, but ${name} won't swap it in${why}.${partly} ` +
+        `Your current copy is still there. Left for a person: ${name} → Activity → Queue.`);
+    }
+    if (mineQ.length) {
+      if (p.stuckSeen || p.goneSeen) state.updatePending(p.id, { stuckSeen: false, goneSeen: false });
+      return null;
+    }
+    // not in the queue and not replaced: give the queue a moment after the grab, then look twice
+    if (now() - p.at < 10 * 60000) return null;
+    if (!p.goneSeen) { state.updatePending(p.id, { goneSeen: true }); return null; }
+    return finish('replace_gone', `Not fixed automatically: the new copy \`${p.replacement}\` never arrived (the download was removed or failed).${partly} ` +
+      'Your current copy is still there. Left for a person.');
+  }
+
   // the import of `file` and the one grab that brought it, or a reason to stop
   // The grab that brought the *current* file, or a reason to stop. target: {movieId} (Radarr) or
   // {seriesId, episodeIds} (Sonarr: the episodes the file holds).
@@ -472,6 +683,8 @@ export function makeReports({ cfg, svc, state, plex, subs, now, log, isPaused })
     const movie = await movieByTmdb(svc.radarr, media.tmdbId);
     if (!movie || movie.ambiguous) return { why: `Radarr doesn't have exactly one film with TMDB id ${media.tmdbId}` };
     if (!movie.hasFile) return { why: `Radarr has no file for ${movie.title}` };
+    ctx.profileId = movie.qualityProfileId;
+    ctx.language = (movie.originalLanguage && movie.originalLanguage.name) || null;
     let file = movie.movieFile;
     if (!file || !file.id) file = ((await svc.radarr.get('/moviefile', { movieId: movie.id })) || [])[0];
     if (!file) return { why: `Radarr has no file for ${movie.title}` };
@@ -486,6 +699,8 @@ export function makeReports({ cfg, svc, state, plex, subs, now, log, isPaused })
     const hist = await svc.radarr.get('/history/movie', { movieId: movie.id });
     const g = await grabFor(svc.radarr, Array.isArray(hist) ? hist : [], file, { movieId: movie.id });
     ctx.title = movie.title;
+    // keeping the file: unclear history only means nothing is blocklisted (nothing is deleted)
+    if (ctx.keep && (g.none || !g.grab)) return { ok: true, noHistory: true, historyNote: g.why, grabs: [], files: [file], movieId: movie.id };
     if (g.none) {
       const why = noHistoryStop(ctx, g.why);
       return why ? { why } : { ok: true, noHistory: true, grabs: [], files: [file], movieId: movie.id };
@@ -499,6 +714,8 @@ export function makeReports({ cfg, svc, state, plex, subs, now, log, isPaused })
     if (!tvdbId) return { why: 'the issue has no TVDB id' };
     const series = await seriesByTvdb(svc.sonarr, tvdbId);
     if (!series || series.ambiguous) return { why: `Sonarr doesn't have exactly one show with TVDB id ${tvdbId}` };
+    ctx.profileId = series.qualityProfileId;
+    ctx.language = (series.originalLanguage && series.originalLanguage.name) || null;
     const eps = await episodes(svc.sonarr, series.id, season);
     let inScope;
     if (scope === 'episode') {
@@ -544,6 +761,7 @@ export function makeReports({ cfg, svc, state, plex, subs, now, log, isPaused })
     }
     const grabs = new Map();
     let noHistory = false;
+    let historyNote = null;
     ctx.title = series.title;
     for (const f of files) {
       const held = affected.filter((e) => e.episodeFileId === f.id);
@@ -556,6 +774,11 @@ export function makeReports({ cfg, svc, state, plex, subs, now, log, isPaused })
         records = records.concat((r && r.records) || []);
       }
       const g = await grabFor(svc.sonarr, records, f, { seriesId: series.id, episodeIds: held.map((e) => e.id) });
+      if (ctx.keep && (g.none || !g.grab)) {
+        noHistory = true;
+        historyNote = historyNote || g.why;
+        continue;
+      }
       if (g.none) {
         const why = noHistoryStop(ctx, g.why);
         if (why) return { why };
@@ -567,7 +790,7 @@ export function makeReports({ cfg, svc, state, plex, subs, now, log, isPaused })
       if (!grabs.has(g.grab.downloadId)) grabs.set(g.grab.downloadId, g.grab);
     }
     return {
-      ok: true, noHistory, grabs: [...grabs.values()], files, seriesId: series.id,
+      ok: true, noHistory, historyNote, grabs: [...grabs.values()], files, seriesId: series.id,
       episodeIds: affected.map((e) => e.id), seasonSearch: scope === 'season',
     };
   }
@@ -616,7 +839,7 @@ export function makeReports({ cfg, svc, state, plex, subs, now, log, isPaused })
     return left.map((r) => r.id);
   }
 
-  return { enqueue, processIssue, backfill, recoverInterrupted, stop: () => { stopping = true; }, idle: () => chain };
+  return { enqueue, processIssue, backfill, recoverInterrupted, watch, stop: () => { stopping = true; }, idle: () => chain };
 }
 
 export { UpstreamError };

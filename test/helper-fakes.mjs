@@ -46,6 +46,34 @@ function fakeServer(handler) {
   }));
 }
 
+// The quality profile every fake film and show uses (id 6): upgrades on, Bluray-2160p not wanted.
+export const QUALITY = {
+  'HDTV-720p': { id: 4, name: 'HDTV-720p' }, 'WEBDL-720p': { id: 5, name: 'WEBDL-720p' }, 'WEBDL-1080p': { id: 3, name: 'WEBDL-1080p' },
+  'WEBRip-1080p': { id: 15, name: 'WEBRip-1080p' }, 'Bluray-1080p': { id: 7, name: 'Bluray-1080p' }, 'Bluray-2160p': { id: 19, name: 'Bluray-2160p' },
+};
+export const PROFILE = {
+  id: 6, name: 'HD', upgradeAllowed: true, cutoff: 7, minFormatScore: 0,
+  items: [
+    { quality: QUALITY['HDTV-720p'], allowed: true, items: [] },
+    { quality: QUALITY['WEBDL-720p'], allowed: true, items: [] },
+    { id: 1002, name: 'WEB 1080p', allowed: true, items: [{ quality: QUALITY['WEBDL-1080p'], allowed: true }, { quality: QUALITY['WEBRip-1080p'], allowed: true }] },
+    { quality: QUALITY['Bluray-1080p'], allowed: true, items: [] },
+    { quality: QUALITY['Bluray-2160p'], allowed: false, items: [] },
+  ],
+};
+export const q = (name, version = 1) => ({ quality: { ...QUALITY[name], source: 'web', resolution: 1080 }, revision: { version, real: 0, isRepack: false } });
+// a search result: overrides {title, quality: 'WEBDL-1080p', size, seeders, rejections, …}
+let guidN = 0;
+export function release(o = {}) {
+  return {
+    guid: o.guid || `guid-${++guidN}`, indexerId: o.indexerId || 3, title: o.title || `Some.Release.${guidN}`, protocol: o.protocol || 'torrent',
+    quality: q(o.quality || 'WEBDL-1080p'), customFormatScore: o.customFormatScore || 0, size: o.size == null ? 4 * 2 ** 30 : o.size,
+    seeders: o.seeders == null ? 50 : o.seeders, rejections: o.rejections || [], rejected: !!(o.rejections && o.rejections.length),
+    downloadAllowed: o.downloadAllowed !== false, languages: (o.languages || ['English']).map((name, i) => ({ id: i + 1, name })),
+    fullSeason: !!o.fullSeason, ...o.extra,
+  };
+}
+
 const m = (path, re) => re.exec(path);
 const num = (v) => (v == null ? null : Number(v));
 const paged = (records) => ({ page: 1, pageSize: 200, totalRecords: records.length, records });
@@ -56,8 +84,8 @@ export function makeWorld(clock) {
   const w = {
     clock,
     seerr: { issues: new Map(), users: new Map(), tv: {}, nextComment: 1000 },
-    radarr: { movies: [], history: [], queue: [], roots: ['/data/movies/'], commands: [], failed: [], deleted: [], editor: [], calendar: [], profiles: [{ name: 'Any', upgradeAllowed: false, cutoff: 1 }], failDelete: false },
-    sonarr: { series: [], episodes: [], files: [], history: [], queue: [], roots: ['/data/tv'], commands: [], failed: [], deleted: [], monitor: [], calendar: [], profiles: [{ name: 'Any', upgradeAllowed: false, cutoff: 1 }] },
+    radarr: { movies: [], history: [], queue: [], roots: ['/data/movies/'], commands: [], failed: [], deleted: [], editor: [], calendar: [], profiles: [PROFILE], failDelete: false, releases: [], grabbed: [], searches: [] },
+    sonarr: { series: [], episodes: [], files: [], history: [], queue: [], roots: ['/data/tv'], commands: [], failed: [], deleted: [], monitor: [], calendar: [], profiles: [PROFILE], releases: [], grabbed: [], searches: [] },
     bazarr: { series: [], episodes: [], movies: [], profiles: [], languages: [{ code2: 'en', name: 'English' }, { code2: 'fr', name: 'French' }], history: { episode: {}, movie: {} }, patches: [], syncs: [], jobs: [], noJobs: false, onSearch: null },
     plex: { tokens: new Set([GOOD_TOKEN, SERVER_TOKEN]), refreshed: [], sections: [], items: {}, leaves: {} },
   };
@@ -85,8 +113,10 @@ export function makeWorld(clock) {
       id: o.fileId || o.id * 100, movieId: o.id, relativePath: o.file || `${o.title} (2020)/${o.title}.2020.1080p.WEB.mkv`,
       path: `${o.root || '/data/movies'}/${o.file || `${o.title} (2020)/${o.title}.2020.1080p.WEB.mkv`}`,
       dateAdded: o.dateAdded || '2026-10-01T00:00:30Z',
+      quality: q(o.quality || 'WEBDL-1080p'), size: o.size == null ? 2 * 2 ** 30 : o.size, customFormatScore: o.customFormatScore || 0,
     };
-    const movie = { id: o.id, title: o.title, tmdbId: o.tmdbId, imdbId: `tt${o.tmdbId}`, year: 2020, monitored: o.monitored !== false, hasFile: !!file, movieFile: file, images: [{ coverType: 'poster', url: '/MediaCover/1/poster.jpg', remoteUrl: `https://image.example.com/${o.tmdbId}/poster.jpg` }, { coverType: 'fanart', remoteUrl: `https://image.example.com/${o.tmdbId}/fanart.jpg` }], ...o.extra };
+    const movie = { id: o.id, title: o.title, tmdbId: o.tmdbId, imdbId: `tt${o.tmdbId}`, year: 2020, monitored: o.monitored !== false, hasFile: !!file, movieFile: file,
+      qualityProfileId: 6, originalLanguage: { id: 1, name: o.language || 'English' }, images: [{ coverType: 'poster', url: '/MediaCover/1/poster.jpg', remoteUrl: `https://image.example.com/${o.tmdbId}/poster.jpg` }, { coverType: 'fanart', remoteUrl: `https://image.example.com/${o.tmdbId}/fanart.jpg` }], ...o.extra };
     w.radarr.movies.push(movie);
     if (file && o.grab !== false) {
       const dl = o.downloadId || `DL-M${o.id}`;
@@ -99,7 +129,8 @@ export function makeWorld(clock) {
   // ---- Sonarr ----
   // seasons: {1: [{episode, file?: 'name', downloadId?, aired?: bool, monitored?, hasFile?}]}
   w.addSeries = (o) => {
-    const series = { id: o.id, title: o.title, tvdbId: o.tvdbId, tmdbId: o.tmdbId || 0, imdbId: `tt${o.tvdbId}`, year: 2015, monitored: o.monitored !== false, seasons: [], images: [{ coverType: 'poster', remoteUrl: `https://image.example.com/tv${o.tvdbId}/poster.jpg` }, { coverType: 'fanart', remoteUrl: `https://image.example.com/tv${o.tvdbId}/fanart.jpg` }] };
+    const series = { id: o.id, title: o.title, tvdbId: o.tvdbId, tmdbId: o.tmdbId || 0, imdbId: `tt${o.tvdbId}`, year: 2015, monitored: o.monitored !== false, seasons: [],
+      qualityProfileId: 6, originalLanguage: { id: 1, name: o.language || 'English' }, images: [{ coverType: 'poster', remoteUrl: `https://image.example.com/tv${o.tvdbId}/poster.jpg` }, { coverType: 'fanart', remoteUrl: `https://image.example.com/tv${o.tvdbId}/fanart.jpg` }] };
     w.sonarr.series.push(series);
     let epId = o.id * 1000;
     let hist = o.id * 100000;
@@ -114,7 +145,10 @@ export function makeWorld(clock) {
         if (e.file) {
           fileId = e.fileId || id + 500000;
           const rel = `Season ${s}/${e.file}`;
-          if (!w.sonarr.files.find((f) => f.id === fileId)) w.sonarr.files.push({ id: fileId, seriesId: o.id, seasonNumber: s, relativePath: rel, path: `${o.root || '/data/tv'}/${o.title}/${rel}`, dateAdded: e.dateAdded || '2026-10-01T00:00:30Z' });
+          if (!w.sonarr.files.find((f) => f.id === fileId)) {
+            w.sonarr.files.push({ id: fileId, seriesId: o.id, seasonNumber: s, relativePath: rel, path: `${o.root || '/data/tv'}/${o.title}/${rel}`, dateAdded: e.dateAdded || '2026-10-01T00:00:30Z',
+              quality: q(e.quality || 'WEBDL-1080p'), size: e.size == null ? 2 ** 30 : e.size, customFormatScore: 0 });
+          }
           const dl = e.downloadId === null ? null : e.downloadId || `DL-S${o.id}-${s}-${e.episode}`;
           if (e.importRecord !== false) w.sonarr.history.push({ id: ++hist, episodeId: id, seriesId: o.id, eventType: 'downloadFolderImported', downloadId: dl, sourceTitle: e.release || `${o.title}.S${s}E${e.episode}`, data: { importedPath: `${o.root || '/data/tv'}/${o.title}/${rel}` }, date: '2026-10-01T00:00:00Z' });
           if (dl && e.grab !== false) {
@@ -131,6 +165,20 @@ export function makeWorld(clock) {
       }
     }
     return series;
+  };
+  // Sonarr/Radarr import a replacement: the film or episodes get a new file
+  w.importMovie = (movieId, name, quality = 'Bluray-1080p') => {
+    const mv = w.radarr.movies.find((x) => x.id === movieId);
+    const id = (mv.movieFile ? mv.movieFile.id : movieId * 100) + 1;
+    mv.movieFile = { id, movieId, relativePath: `${mv.title} (2020)/${name}`, path: `/data/movies/${mv.title} (2020)/${name}`, dateAdded: new Date(clock.now()).toISOString(), quality: q(quality), size: 8 * 2 ** 30, customFormatScore: 0 };
+    mv.hasFile = true;
+    w.radarr.queue = w.radarr.queue.filter((x) => x.movieId !== movieId);
+  };
+  w.importEpisodes = (seriesId, episodeIds, name, quality = 'Bluray-1080p') => {
+    const id = 990000 + w.sonarr.files.length;
+    w.sonarr.files.push({ id, seriesId, relativePath: `Season 1/${name}`, path: `/data/tv/x/Season 1/${name}`, dateAdded: new Date(clock.now()).toISOString(), quality: q(quality), size: 4 * 2 ** 30, customFormatScore: 0 });
+    for (const e of w.sonarr.episodes) if (episodeIds.includes(e.id)) { e.episodeFileId = id; e.hasFile = true; }
+    w.sonarr.queue = w.sonarr.queue.filter((x) => !episodeIds.includes(x.episodeId));
   };
   w.episode = (seriesId, s, e) => w.sonarr.episodes.find((x) => x.seriesId === seriesId && x.seasonNumber === s && x.episodeNumber === e);
 
@@ -229,6 +277,12 @@ function radarrHandler(w) {
     if (c.method === 'GET') {
       if (p === '/system/status') return { version: '6.4.4' };
       if (p === '/qualityprofile') return R.profiles;
+      if ((r = m(p, /^\/qualityprofile\/(\d+)$/))) return R.profiles.find((x) => x.id === Number(r[1])) || { status: 404, body: {} };
+      if (p === '/release') {
+        R.searches.push(Object.fromEntries(q));
+        if (R.releaseError) return { status: 500, body: { message: R.releaseError } };
+        return R.releases.filter((x) => !x.movieId || x.movieId === num(q.get('movieId')));
+      }
       if (p === '/movie') return R.movies.filter((x) => !q.get('tmdbId') || x.tmdbId === num(q.get('tmdbId')));
       if ((r = m(p, /^\/movie\/(\d+)$/))) return R.movies.find((x) => x.id === Number(r[1]));
       if (p === '/moviefile') return R.movies.filter((x) => x.id === num(q.get('movieId')) && x.movieFile).map((x) => x.movieFile);
@@ -249,6 +303,13 @@ function radarrHandler(w) {
       }
     }
     if (c.method === 'POST' && (r = m(p, /^\/history\/failed\/(\d+)$/))) { R.failed.push(Number(r[1])); return { status: 200, body: null, delay: R.failedDelay || 0 }; }
+    if (c.method === 'POST' && p === '/release') {
+      if (R.failGrab) return { status: 500, body: { message: 'indexer said no' } };
+      R.grabbed.push(c.body);
+      const rel = R.releases.find((x) => x.guid === c.body.guid);
+      if (rel && R.grabToQueue !== false) R.queue.push({ id: 900 + R.grabbed.length, movieId: rel.movieId, title: rel.title, downloadId: `DL-NEW-${R.grabbed.length}`, status: 'downloading', trackedDownloadState: 'downloading', trackedDownloadStatus: 'ok', statusMessages: [] });
+      return rel || { status: 404, body: {} };
+    }
     if (c.method === 'DELETE' && (r = m(p, /^\/moviefile\/(\d+)$/))) {
       if (R.failDelete) return { status: 500, body: { message: 'disk on fire' } };
       R.deleted.push(Number(r[1]));
@@ -275,6 +336,12 @@ function sonarrHandler(w) {
     if (c.method === 'GET') {
       if (p === '/system/status') return { version: '4.0.20' };
       if (p === '/qualityprofile') return S.profiles;
+      if ((r = m(p, /^\/qualityprofile\/(\d+)$/))) return S.profiles.find((x) => x.id === Number(r[1])) || { status: 404, body: {} };
+      if (p === '/release') {
+        S.searches.push(Object.fromEntries(q));
+        return S.releases.filter((x) => (q.get('episodeId') ? x.episodeIds && x.episodeIds.includes(num(q.get('episodeId')))
+          : x.seriesId === num(q.get('seriesId')) && x.seasonNumber === num(q.get('seasonNumber'))));
+      }
       if (p === '/series') return S.series.filter((x) => !q.get('tvdbId') || x.tvdbId === num(q.get('tvdbId')));
       if (p === '/episode') {
         return S.episodes.filter((e) => e.seriesId === num(q.get('seriesId')) && (q.get('seasonNumber') == null || e.seasonNumber === num(q.get('seasonNumber'))));
@@ -305,6 +372,12 @@ function sonarrHandler(w) {
     };
     if (c.method === 'DELETE' && p === '/episodefile/bulk') { unfile(c.body.episodeFileIds); return { status: 200, body: null }; }
     if (c.method === 'DELETE' && (r = m(p, /^\/episodefile\/(\d+)$/))) { unfile([Number(r[1])]); return { status: 200, body: null }; }
+    if (c.method === 'POST' && p === '/release') {
+      S.grabbed.push(c.body);
+      const rel = S.releases.find((x) => x.guid === c.body.guid);
+      if (rel) for (const episodeId of rel.episodeIds || []) S.queue.push({ id: 800 + S.queue.length, seriesId: rel.seriesId, episodeId, title: rel.title, downloadId: `DL-NEW-${S.grabbed.length}`, status: 'downloading', trackedDownloadState: 'downloading', statusMessages: [] });
+      return rel || { status: 404, body: {} };
+    }
     if (c.method === 'PUT' && p === '/episode/monitor') { S.monitor.push(c.body); return { status: 202, body: {} }; }
     if (c.method === 'POST' && p === '/command') { S.commands.push(c.body); return { status: 201, body: { id: S.commands.length, ...c.body } }; }
     return undefined;
@@ -383,7 +456,8 @@ export async function startWorld(opts = {}) {
   const stateDir = opts.stateDir || mkdtempSync(join(tmpdir(), 'plexlite-helper-test-'));
   const skip = new Set(opts.skip || []);
   const env = {
-    STATE_DIR: stateDir, WEBHOOK_SECRET: SECRET, DRY_RUN: '0', BACKFILL_DAYS: '0',
+    // KEEP_FILE=0: the older tests are about the delete-first flow; helper-replace tests turn it on
+    STATE_DIR: stateDir, WEBHOOK_SECRET: SECRET, DRY_RUN: '0', BACKFILL_DAYS: '0', KEEP_FILE: '0',
     SUBTITLE_WAIT_SECONDS: '2', POLL_MS: '20', UPSTREAM_TIMEOUT_MS: '3000',
     PLEX_TOKEN: SERVER_TOKEN,
   };

@@ -1,7 +1,7 @@
 // The helper's small persisted state: which Seerr issues it has handled (live and dry-run apart,
 // so a dry-run look at an issue doesn't stop the live run from fixing it later), how far a live
 // fix got (so one interrupted by a crash or restart is reported, not forgotten), and the rolling
-// windows behind the re-grab limits. One JSON file, written atomically (fsync, then rename).
+// windows behind the re-grab limits, and the replacements still downloading for "keep the file" reports. One JSON file, written atomically (fsync, then rename).
 import {
   closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, writeSync,
 } from 'node:fs';
@@ -13,7 +13,7 @@ export const CORRUPT_PREFIX = 'state.json.corrupt-';
 
 export function openState(dir, now = () => Date.now(), log = () => {}) {
   const file = join(dir, 'state.json');
-  let data = { version: 1, handled: {}, dryRunHandled: {}, regrabs: [], reports: [] };
+  let data = { version: 1, handled: {}, dryRunHandled: {}, regrabs: [], reports: [], pending: [] };
   mkdirSync(dir, { recursive: true });
   if (existsSync(file)) {
     try {
@@ -107,6 +107,20 @@ export function openState(dir, now = () => Date.now(), log = () => {}) {
     },
     recordReport(reason, key, issueId) {
       data.reports.push({ at: now(), reason, key, issue: issueId });
+      save();
+    },
+    // replacements downloading for a "keep the file" report (report.mjs watch())
+    pending() { return [...(data.pending || [])]; },
+    addPending(rec) {
+      data.pending = (data.pending || []).filter((p) => p.id !== rec.id).concat([rec]);
+      save();
+    },
+    updatePending(id, extra) {
+      const rec = (data.pending || []).find((p) => p.id === id);
+      if (rec) { Object.assign(rec, extra); save(); }
+    },
+    removePending(id) {
+      data.pending = (data.pending || []).filter((p) => p.id !== id);
       save();
     },
     save,

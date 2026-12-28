@@ -158,6 +158,7 @@ export function createHelper(config, opts = {}) {
   }
 
   let retryTimer = null;
+  let watchTimer = null;
   // Seerr may start after the helper (a reboot): try the backfill again every 5 minutes until it works
   async function backfillUntilDone(days) {
     retryTimer = null;
@@ -185,6 +186,10 @@ export function createHelper(config, opts = {}) {
       for (const line of describeConfig(cfg)) log(line);
       await logProfiles();
       await reports.recoverInterrupted();
+      // replacements still downloading for "keep the file" reports
+      await reports.watch();
+      watchTimer = setInterval(() => { reports.watch(); }, cfg.replaceCheckMinutes * 60000);
+      if (watchTimer.unref) watchTimer.unref();
       let days = startOpts.backfillDays;
       const trigger = join(cfg.stateDir, 'BACKFILL_DAYS');
       if (existsSync(trigger)) {
@@ -198,6 +203,7 @@ export function createHelper(config, opts = {}) {
     },
     close() {
       if (retryTimer) clearTimeout(retryTimer);
+      if (watchTimer) clearInterval(watchTimer);
       reports.stop();
       return new Promise((resolve) => {
         server.close(() => resolve());

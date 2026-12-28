@@ -25,6 +25,8 @@ Bazarr (1.4 to 1.6) and your Plex server. It never talks to the download client.
 Plex Lite ──POST /api/v1/issue──► Seerr ──webhook "Issue reported"──► helper
                                                                        │ GET /api/v1/issue/{id}  (the source of truth)
                                                                        │ Sonarr/Radarr: find → history → mark failed → delete → search
+                                                                       │   (poor quality and the like: search → grab a better copy →
+                                                                       │    mark the old one failed; the file is kept until the new one imports)
                                                                        │   (or Bazarr: search the missing languages)
                                                                        └ comment on the issue, resolve it
 ```
@@ -40,8 +42,9 @@ plexlite: reason=audio-language; scope=episode; season=1; episode=6; plex=<ratin
 
 | reason | what the helper does |
 |---|---|
-| `video-quality`, `audio-language`, `out-of-sync`, `corrupt`, `wrong-item` | blocklist + delete + search |
-| `subs-burned`, and `subtitles` (older Plex Lite) | blocklist + delete + search (a new copy without burned-in subtitles) |
+| `video-quality` | **keeps the file**, grabs a **better** copy, blocklists the old release; resolved once the new copy has imported (see Keeping the file) |
+| `audio-language`, `out-of-sync`, `subs-burned`, and `subtitles` (older Plex Lite) | **keeps the file**, grabs **another copy at least as good**, blocklists the old release; resolved once it has imported |
+| `corrupt`, `wrong-item` | blocklist + delete + search (the file can't be watched anyway) |
 | `subs-missing` | Bazarr searches the languages it lists as missing; nothing is deleted. Plex is asked to refresh the item. Resolved when something was found, left open with a comment when not |
 | `other` ("Something else") | comments "A person will look at this" and leaves it open (`OTHER_ACTION=regrab` re-grabs instead) |
 
@@ -86,6 +89,50 @@ old file is still there grabs nothing. The torrent itself is left alone (it keep
 
 The comment on success: "Fixed automatically: blocklisted `<release>`, deleted the file and searched
 for a new copy. It shows in Plex Lite → Downloading. If the new one is wrong too, report it again."
+
+### Keeping the file (`KEEP_FILE=1`, the default)
+
+For poor quality, wrong language, out of sync and burned-in subtitles the viewer still has a
+watchable copy, so nothing is deleted:
+
+1. The same checks as for a re-grab (which file, the limits, the queue, the Plex season check). An
+   unclear download history doesn't stop it here: the old release just isn't blocklisted.
+2. An **interactive search** in Sonarr/Radarr (`GET /release`, up to `RELEASE_SEARCH_SECONDS`, 120):
+   a film's releases, an episode's (single-episode releases only) or a season's (season packs only).
+3. A release is a candidate when Sonarr/Radarr would take it apart from "you already have a file"
+   (every rejection starting "Existing file…" is ignored; size limits, custom format minimums,
+   seeders, wrong episode and the rest count), its quality is allowed in the title's profile, it
+   isn't the same release under another indexer's spelling, and:
+   - **poor quality**: a higher quality in the profile, or the same with a higher custom format score,
+     or the same with a file at least 1.5× the size (a higher-bitrate encode);
+   - **the others**: a quality and custom format score no lower than the current copy's, so
+     Sonarr/Radarr will swap it in. Wrong language also needs the title's original language.
+
+   Releases in the title's language only come first (a dual-audio release often plays the other
+   language by default), then quality, score, and (poor quality) size; torrents with fewer than
+   3 seeders come last.
+4. Nothing suitable: the comment says so with the count ("kept your current copy (Bluray-1080p),
+   because no better copy is available right now (107 releases found: …)"), nothing changes and the
+   report stays open for a person. No limit is used.
+5. Otherwise it grabs that release (`POST /release`), then marks the old grab failed (blocklist).
+   That order matters: "mark as failed" makes Sonarr/Radarr search again, and the search then sees
+   the replacement in the queue instead of grabbing a second copy. The comment: "Kept your current
+   copy for now and started downloading `<release>` (Bluray-1080p, 8.1 GB); blocklisted `<old>`.
+   Radarr swaps it in when it finishes…, and this report is closed then."
+6. Every `REPLACE_CHECK_MINUTES` (5) and on start, the helper looks at each replacement:
+   - the film's (or every episode's) file is a new one → "Fixed automatically: the file is now
+     `<file>`…", resolved;
+   - the download sits in the queue as import blocked or failed, on two checks in a row → "the new
+     copy downloaded, but Radarr won't swap it in (Radarr says: …)", left open. This is what happens
+     when a profile won't import it over the current file;
+   - it's no longer in the queue and the file hasn't changed (removed, failed, a lure Cleanuparr
+     deleted), 10 minutes after the grab and on two checks → "never arrived", left open;
+   - after `REPLACE_WAIT_HOURS` (48) → left open with a comment;
+   - a person resolved or deleted the report meanwhile → dropped quietly.
+
+   Replacements under way are kept in `state.json`, so a restart carries on watching them.
+
+`KEEP_FILE=0` makes every one of these reasons blocklist + delete + search, as before.
 
 ## Safety limits
 
@@ -132,7 +179,8 @@ Other rules:
 - **Once only:** issues are handled one at a time, and the issue id is recorded in
   `/var/lib/plexlite-helper/state.json` before the first comment or change, so a restart never
   handles an issue twice. The limits live in the same file, written with fsync and an atomic rename.
-- **Interrupted fixes aren't forgotten.** Each step (blocklisting, deleting, searching) is recorded
+- **Interrupted fixes aren't forgotten.** Each step (blocklisting, deleting, searching; for a kept
+  file: looking for releases, grabbing, blocklisting) is recorded
   before it starts. Stopping the service lets a fix already under way finish (systemd waits up to
   120 s) and starts nothing new. After a crash or a kill, the next start comments on the issue how far
   it got ("interrupted after blocklisting `…`: check Sonarr…") and leaves it open.
