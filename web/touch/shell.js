@@ -335,6 +335,7 @@
     T.tab.stack.push(page);
     showPage(page, 'push');
     app.blurTabs(true);
+    PL.web.armBack();
   };
 
   // Swaps the top page (a reveal handing over to what it revealed).
@@ -373,6 +374,10 @@
     }
     return false;
   };
+
+  // How many steps T.back (and what covers the layer) has: web/web.js keeps a history entry for each.
+  T.depth = () => (T.sheets ? T.sheets.count() : 0) + app.stack.length - 1 +
+    (T.tab ? T.tab.stack.length - 1 + (T.tabIndex() === L.startTab(T.tabs, T.startId) ? 0 : 1) : 0);
 
   // A stage screen the layer has no version of yet, shown on the stage (it closes back to here).
   function stagePage(make) {

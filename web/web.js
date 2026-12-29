@@ -335,17 +335,32 @@
 
   // ---- The browser's Back button (and a mouse's back button) is the remote's Back --------------
 
-  // One history entry is kept above the page. Back pops it: the app goes back a step and the entry
-  // is put back. At the top level with the tab bar focused it is not put back, so the next Back
-  // leaves the site as usual.
-  var armed = false;
+  // History entries are kept above the page: one on the stage, one per step back on the phone and
+  // tablet layer (state.pl counts them). Back pops one and the app goes back a step. At the top level
+  // with the tab bar focused, Back leaves the site as usual.
+  // Browsers skip entries added without a user gesture (iOS Safari then leaves the site on the first
+  // swipe back), so they are added after a tap or key: pointerup, as a touch's pointerdown isn't a
+  // gesture. One that had to be added without (loose) gets a proper one above it on the next tap.
+  var count = function () { return (history.state && history.state.pl) || 0; };
+  var entries = count();
+  var tappedAt = 0;
   function arm() {
-    if (armed) return;
-    armed = true;
-    try { history.pushState({ pl: 1 }, ''); } catch (e) { armed = false; }
+    var T = PL.touch;
+    var tapped = Date.now() - tappedAt < 1000;
+    var want = T && T.engaged ? T.depth() : 1;
+    entries = count();
+    if (want && tapped && history.state && history.state.loose) want = Math.max(want, entries + 1);
+    try {
+      while (entries < want) history.pushState({ pl: ++entries, loose: !tapped }, '');
+    } catch (e) { entries = count(); }
   }
+  web.armBack = arm;
+  // the phone and tablet layer puts its pages' scroll back itself
+  if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
   window.addEventListener('popstate', function () {
-    armed = false;
+    var was = entries;
+    entries = count();
+    if (entries >= was) return; // Forward: what was closed stays closed
     var app = PL.app;
     var top = app.top();
     // the first-run screens step back through their own flow, then leave the site
@@ -370,11 +385,14 @@
   });
   var push = PL.app.push;
   PL.app.push = function () {
+    var out = push.apply(this, arguments);
     arm();
-    return push.apply(this, arguments);
+    return out;
   };
-  document.addEventListener('keydown', function () { arm(); }, true);
-  document.addEventListener('pointerdown', function () { arm(); }, true);
+  // once the tap or key has done its work, so what it opened counts
+  ['keydown', 'pointerup', 'click'].forEach(function (name) {
+    document.addEventListener(name, function () { tappedAt = Date.now(); setTimeout(arm, 0); }, true);
+  });
 
   // ---- Local network access (Chrome 142+) --------------------------------------------------------
 

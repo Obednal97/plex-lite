@@ -408,4 +408,38 @@ describe('touch screens in a browser (phone)', { skip: !RUN && 'set PLEXLITE_BRO
     assert.equal(await page.locator('.t-sheet', { hasText: 'Autoplay countdown' }).count(), 0);
     await page.done();
   });
+
+  // Browsers skip history entries added without a user gesture when going back (iOS Safari left the
+  // site on the first swipe). Playwright's goBack doesn't, so the gesture itself is checked.
+  test('Back in the browser (a swipe) steps back through what was opened, one entry each, added by the taps', async () => {
+    const page = await phone();
+    page.setDefaultTimeout(8000);
+    await page.evaluate(() => {
+      const push = history.pushState;
+      window.pushes = [];
+      history.pushState = function () { window.pushes.push(navigator.userActivation.isActive); return push.apply(this, arguments); };
+    });
+    const at = () => page.evaluate(() => ({ depth: PL.touch.depth(), pages: PL.touch.tab.stack.length, sheets: PL.touch.sheets.count(), entries: (history.state && history.state.pl) || 0 }));
+    const back = async () => { await page.goBack(); await page.waitForTimeout(300); return at(); };
+    const start = await page.evaluate(() => PL.touch.tab.id);
+    await page.locator('.t-tabbar .t-tab:not(.on)').first().tap();
+    await page.locator('.t-page:not([hidden]) .t-lib-chips .t-chip', { hasText: 'Library' }).tap();
+    await page.locator('.t-page:not([hidden]) .t-bw-grid .t-card, .t-page:not([hidden]) .t-bw .t-card').first().tap();
+    await page.waitForFunction(() => PL.touch.tab.stack.length === 2);
+    await page.waitForTimeout(1200); // later than the tap
+    assert.deepEqual(await at(), { depth: 2, pages: 2, sheets: 0, entries: 2 });
+    assert.deepEqual(await back(), { depth: 1, pages: 1, sheets: 0, entries: 1 }, 'the page closed');
+    assert.deepEqual(await back(), { depth: 0, pages: 1, sheets: 0, entries: 0 }, 'no tap between: the start tab');
+    assert.equal(await page.evaluate(() => PL.touch.tab.id), start);
+    assert.deepEqual(await page.evaluate(() => window.pushes), [true, true]);
+
+    // the app's own Back leaves nothing to swipe through
+    await page.evaluate(() => PL.plex.get('/library/sections/1/all').then((mc) => PL.touch.open(mc.Metadata[0])));
+    assert.equal((await at()).depth, 1);
+    await page.evaluate(() => PL.touch.back());
+    await page.goBack({ waitUntil: 'commit' });
+    await page.waitForFunction(() => !window.PL);
+    assert.equal(page.url(), 'about:blank', 'leaves in one');
+    await page.done();
+  });
 });

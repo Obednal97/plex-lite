@@ -287,7 +287,8 @@ On the Search screen letters and Space type instead. The mouse works like the Ma
 focuses, click selects, the wheel moves between rows (a trackpad needs a short swipe per step). The
 key hints on screen use these names (Enter, Esc, Y, right-click) in the mouse and keyboard mode, and
 the remote's names in remote mode ([Input modes](#input-modes)). The browser's Back button goes back
-inside the app; at the top level with the tab bar focused, Back leaves the site as usual.
+inside the app; at the top level with the tab bar focused, Back leaves the site as usual. On phones and
+tablets a swipe back does the same: each page, sheet or tab to go back from has its own history entry.
 
 ### Player with a mouse
 
