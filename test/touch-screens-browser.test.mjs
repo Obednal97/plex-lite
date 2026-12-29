@@ -428,10 +428,25 @@ describe('touch screens in a browser (phone)', { skip: !RUN && 'set PLEXLITE_BRO
     await page.waitForFunction(() => PL.touch.tab.stack.length === 2);
     await page.waitForTimeout(1200); // later than the tap
     assert.deepEqual(await at(), { depth: 2, pages: 2, sheets: 0, entries: 2 });
+    await page.evaluate(() => { window.film = PL.touch.top().el; window.scrollTo(0, 120); });
     assert.deepEqual(await back(), { depth: 1, pages: 1, sheets: 0, entries: 1 }, 'the page closed');
     assert.deepEqual(await back(), { depth: 0, pages: 1, sheets: 0, entries: 0 }, 'no tap between: the start tab');
     assert.equal(await page.evaluate(() => PL.touch.tab.id), start);
     assert.deepEqual(await page.evaluate(() => window.pushes), [true, true]);
+
+    // Forward opens them again: the tab, then the page, the same one where it was scrolled
+    const forward = async () => { await page.goForward(); await page.waitForTimeout(300); return at(); };
+    assert.deepEqual(await forward(), { depth: 1, pages: 1, sheets: 0, entries: 1 }, 'the tab');
+    assert.deepEqual(await forward(), { depth: 2, pages: 2, sheets: 0, entries: 2 }, 'the page');
+    assert.deepEqual(await page.evaluate(() => [PL.touch.top().el === window.film, window.scrollY]), [true, 120]);
+    // somewhere else after a Back: nothing ahead any more, and the page set aside is gone
+    await back();
+    await page.locator('.t-page:not([hidden]) .t-bw-grid .t-card').nth(1).tap();
+    await page.waitForFunction(() => PL.touch.tab.stack.length === 2 && !document.contains(window.film));
+    await page.goForward();
+    assert.equal((await at()).pages, 2);
+    await back();
+    await back();
 
     // the app's own Back leaves nothing to swipe through
     await page.evaluate(() => PL.plex.get('/library/sections/1/all').then((mc) => PL.touch.open(mc.Metadata[0])));

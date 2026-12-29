@@ -351,6 +351,7 @@
     entries = count();
     if (want && tapped && history.state && history.state.loose) want = Math.max(want, entries + 1);
     try {
+      if (entries < want && T) T.dropAhead(); // the browser forgets what was ahead too
       while (entries < want) history.pushState({ pl: ++entries, loose: !tapped }, '');
     } catch (e) { entries = count(); }
   }
@@ -360,7 +361,8 @@
   window.addEventListener('popstate', function () {
     var was = entries;
     entries = count();
-    if (entries >= was) return; // Forward: what was closed stays closed
+    var T = PL.touch;
+    if (entries >= was) { if (T) T.forward(entries - was); return; }
     var app = PL.app;
     var top = app.top();
     // the first-run screens step back through their own flow, then leave the site
@@ -375,7 +377,8 @@
       history.back();
       return;
     }
-    app.press(K.BACK);
+    if (T) T.stepBack(was - entries, function () { app.press(K.BACK); });
+    else app.press(K.BACK);
     // the phone and tablet layer had nothing left to close: it has no tab bar to stop at, so leave now
     if (top.touchStandIn && app.tabsFocused) {
       history.back();

@@ -289,6 +289,7 @@ key hints on screen use these names (Enter, Esc, Y, right-click) in the mouse an
 the remote's names in remote mode ([Input modes](#input-modes)). The browser's Back button goes back
 inside the app; at the top level with the tab bar focused, Back leaves the site as usual. On phones and
 tablets a swipe back does the same: each page, sheet or tab to go back from has its own history entry.
+Forward reopens the page or tab Back closed (not a sheet or the player).
 
 ### Player with a mouse
 

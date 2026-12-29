@@ -217,6 +217,7 @@
   // keep: the same sign-in and libraries (Live TV joined late): tabs that stay keep their pages.
   function buildTabs(keep) {
     const { tabs, more } = L.tabs(app.sections, app.hasLiveTv);
+    T.dropAhead();
     const ids = tabs.map((t) => t.id);
     const kept = {};
     T.tabs.forEach((t) => {
@@ -258,6 +259,7 @@
   function selectTab(i) {
     const tab = T.tabs[i];
     if (!tab) return;
+    if (!stepping) T.dropAhead();
     if (tab === T.tab) {
       // the tab you are on: back to its top (where you were on it), then to the top of the page
       if (tab.stack.length > 1) {
@@ -305,13 +307,13 @@
     if (!page.el.parentNode) pagesEl.appendChild(page.el);
     page.el.hidden = false;
     page.el.classList.remove('t-enter-push', 't-enter-pop');
-    if (how === 'push' || how === 'pop') {
+    if (how !== 'tab') {
       void page.el.offsetWidth;
-      page.el.classList.add(how === 'push' ? 't-enter-push' : 't-enter-pop');
+      page.el.classList.add(how === 'pop' ? 't-enter-pop' : 't-enter-push');
     }
     if (how === 'push') window.scrollTo(0, 0);
     else restoreScroll(page);
-    if (page.onShow && T.visible) page.onShow({ back: how === 'pop' });
+    if (page.onShow && T.visible) page.onShow({ back: how === 'pop' || how === 'forward' });
   }
 
   function hidePage(page) {
@@ -326,17 +328,52 @@
     page.el.remove();
   }
 
+  // What the browser's Back closed, newest last, for its Forward: {tab, page} (a page, kept hidden),
+  // {tab} (a tab left for the start tab), or null (a sheet or the player: not reopened). Going
+  // anywhere else drops it.
+  let ahead = [];
+  let stepping = false;
+  let left = null;
+  T.dropAhead = () => {
+    ahead.forEach((a) => { if (a && a.page) destroyPage(a.page); });
+    ahead = [];
+  };
+  T.stepBack = (steps, press) => {
+    left = null;
+    stepping = true;
+    try { press(); } finally { stepping = false; }
+    while (--steps > 0) ahead.push(null);
+    ahead.push(left);
+  };
+  T.forward = (steps) => {
+    if (!T.visible || T.covered) { T.dropAhead(); return; }
+    stepping = true;
+    try {
+      while (steps-- > 0) {
+        const a = ahead.pop();
+        if (!a) continue;
+        if (a.tab !== T.tab) selectTab(T.tabs.indexOf(a.tab));
+        if (a.page) open(a.page, 'forward');
+      }
+    } finally { stepping = false; }
+  };
+
   // Opens a page on the current tab.
   T.push = (page) => {
     if (!T.tab) return;
+    T.dropAhead();
+    open(page, 'push');
+    PL.web.armBack();
+  };
+
+  function open(page, how) {
     closeAllSheets();
     const prev = topPage();
     if (prev) hidePage(prev);
     T.tab.stack.push(page);
-    showPage(page, 'push');
+    showPage(page, how);
     app.blurTabs(true);
-    PL.web.armBack();
-  };
+  }
 
   // Swaps the top page (a reveal handing over to what it revealed).
   T.replace = (page) => {
@@ -359,14 +396,20 @@
   T.back = () => {
     if (closeTopSheet()) return true;
     if (!T.tab) return false;
+    if (!stepping) T.dropAhead();
     const start = L.startTab(T.tabs, T.startId);
     const act = L.backAction(T.tab.stack.length, T.tabIndex(), start);
     if (act === 'pop') {
-      destroyPage(T.tab.stack.pop());
+      const page = T.tab.stack.pop();
+      if (stepping) {
+        hidePage(page);
+        left = { tab: T.tab, page };
+      } else destroyPage(page);
       showPage(topPage(), 'pop');
       return true;
     }
     if (act === 'start') {
+      left = { tab: T.tab };
       const st = T.tabs[start].stack;
       while (st.length > 1) destroyPage(st.pop());
       selectTab(start);

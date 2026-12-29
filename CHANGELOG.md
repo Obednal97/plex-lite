@@ -347,6 +347,7 @@ releases are fixes only.
 
 - **Phone: swiping back goes back a page** instead of leaving the site. Browsers skip history entries
   added without a tap, which ours were; there is now one per step back, added by the tap that opened it.
+  Swiping forward opens the page or tab again, where it was scrolled.
 - **Phone: Report a problem on part-watched films.** A film with From start, Trailer, Watched and
   Audio & subs had no room left for a plugin's button, so it was only in the "…" menu. Plugin buttons
   now go on a second line.
